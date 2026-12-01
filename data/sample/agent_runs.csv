@@ -1,0 +1,13 @@
+﻿RunDate,Agent,TaskType,Status,DurationSec,Tokens,Retries
+2026-11-01,Orchestrator,Planning,Success,12,1800,0
+2026-11-01,Data Engineer,Data Profiling,Success,45,600,0
+2026-11-01,SQL Analyst,SQL Query,Failed,9,1200,2
+2026-11-01,SQL Analyst,SQL Query,Success,7,1100,1
+2026-11-01,BI Agent,DAX Query,Success,15,1500,0
+2026-11-01,Validation,Number Check,Success,6,700,0
+2026-11-02,Orchestrator,Planning,Success,10,1700,0
+2026-11-02,Data Engineer,Data Cleaning,Success,60,500,0
+2026-11-02,Anomaly Detection,Outlier Scan,Success,25,300,0
+2026-11-02,SQL Analyst,SQL Query,Success,8,1000,0
+2026-11-02,BI Agent,DAX Query,Failed,20,1600,1
+2026-11-02,Validation,Number Check,Success,5,650,0

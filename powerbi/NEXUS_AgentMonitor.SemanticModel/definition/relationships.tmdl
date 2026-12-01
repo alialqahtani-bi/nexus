@@ -1,0 +1,5 @@
+relationship 216990ad-e219-4a35-8d1f-2004f07dd132
+	joinOnDateBehavior: datePartOnly
+	fromColumn: agent_runs.RunDate
+	toColumn: LocalDateTable_e3035738-e729-4a97-9114-31944fa92314.Date
+

@@ -1,0 +1,10 @@
+EVALUATE
+ROW(
+    "Total Runs",       COUNTROWS(agent_runs),
+    "Successful",       CALCULATE(COUNTROWS(agent_runs), agent_runs[Status] = "Success"),
+    "Failed",           CALCULATE(COUNTROWS(agent_runs), agent_runs[Status] = "Failed"),
+    "Success Rate %",   DIVIDE(CALCULATE(COUNTROWS(agent_runs), agent_runs[Status] = "Success"), COUNTROWS(agent_runs)) * 100,
+    "Total Tokens",     SUM(agent_runs[Tokens]),
+    "Avg Duration Sec", AVERAGE(agent_runs[DurationSec]),
+    "Total Retries",    SUM(agent_runs[Retries])
+)

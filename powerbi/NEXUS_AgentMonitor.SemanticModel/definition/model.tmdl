@@ -1,0 +1,21 @@
+model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: ar-SA
+	valueFilterBehavior: independent
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 1
+
+annotation PBI_QueryOrder = ["agent_runs"]
+
+annotation PBI_ProTooling = ["DaxQueryView_Desktop","DevMode"]
+
+ref table agent_runs
+ref table DateTableTemplate_d6eec749-ed29-413f-9b2f-e283119cbd93
+ref table LocalDateTable_e3035738-e729-4a97-9114-31944fa92314
+
+ref cultureInfo en-US
+

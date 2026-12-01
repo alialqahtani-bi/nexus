@@ -1,0 +1,82 @@
+table agent_runs
+	lineageTag: 2a5e88c8-1986-453c-8610-666d1fe5dc8f
+
+	column RunDate
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 2f9589da-d660-45a7-afa1-40afcdf1e055
+		summarizeBy: none
+		sourceColumn: RunDate
+
+		variation Variation
+			isDefault
+			relationship: 216990ad-e219-4a35-8d1f-2004f07dd132
+			defaultHierarchy: LocalDateTable_e3035738-e729-4a97-9114-31944fa92314.'Date Hierarchy'
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column Agent
+		dataType: string
+		lineageTag: aa3d2a7e-c651-4fb5-88f0-cd9e55ff63af
+		summarizeBy: none
+		sourceColumn: Agent
+
+		annotation SummarizationSetBy = Automatic
+
+	column TaskType
+		dataType: string
+		lineageTag: aac380bb-ea29-4d2e-a983-520f95125275
+		summarizeBy: none
+		sourceColumn: TaskType
+
+		annotation SummarizationSetBy = Automatic
+
+	column Status
+		dataType: string
+		lineageTag: bc25a6da-ea93-48d8-9d7d-d161037b2b56
+		summarizeBy: none
+		sourceColumn: Status
+
+		annotation SummarizationSetBy = Automatic
+
+	column DurationSec
+		dataType: int64
+		formatString: 0
+		lineageTag: 91e60c76-460b-46f1-b920-60eadd3663c6
+		summarizeBy: sum
+		sourceColumn: DurationSec
+
+		annotation SummarizationSetBy = Automatic
+
+	column Tokens
+		dataType: int64
+		formatString: 0
+		lineageTag: 9bb6bcc6-c06d-4dba-9dc9-166d1362ddd9
+		summarizeBy: sum
+		sourceColumn: Tokens
+
+		annotation SummarizationSetBy = Automatic
+
+	column Retries
+		dataType: int64
+		formatString: 0
+		lineageTag: e65e2893-2ba3-41f8-ac75-9414f3209539
+		summarizeBy: sum
+		sourceColumn: Retries
+
+		annotation SummarizationSetBy = Automatic
+
+	partition agent_runs = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents("C:\Users\Microsoft\NEXUS\data\sample\agent_runs.csv"),[Delimiter=",", Columns=7, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+				    #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				    #"Changed Type" = Table.TransformColumnTypes(#"Promoted Headers",{{"RunDate", type date}, {"Agent", type text}, {"TaskType", type text}, {"Status", type text}, {"DurationSec", Int64.Type}, {"Tokens", Int64.Type}, {"Retries", Int64.Type}})
+				in
+				    #"Changed Type"
+
+	annotation PBI_ResultType = Table
+

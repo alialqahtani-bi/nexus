@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "NEXUS_AgentMonitor"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "b3c0a7b7-e58a-47fa-8e93-83d59c007022"
+  }
+}
