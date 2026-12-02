@@ -4,7 +4,7 @@
                   |
                   v
              sql_analyst --reject (not a data question)--> END
-                  |
+                  |      \--findings ("what problems do we have?")--> findings --> writer
                   v
              executor --error, attempts left--> sql_analyst
                                 |
@@ -37,11 +37,25 @@ class NexusState(TypedDict, total=False):
     log: Annotated[list, operator.add]
 
 
-def build_graph(llm, guard: Callable, run_select: Callable):
+def default_run_findings(run_select: Callable, guard: Callable):
+    """Run the 7 analyst detectors (through the SQL guard) and return finding dicts."""
+    import dataclasses
+
+    from nexus.detectors import run_detectors
+
+    def run():
+        findings, _ = run_detectors(run_select, guard=guard)
+        return [dataclasses.asdict(f) for f in findings]
+    return run
+
+
+def build_graph(llm, guard: Callable, run_select: Callable, run_findings: Callable | None = None):
+    run_findings = run_findings or default_run_findings(run_select, guard)
     g = StateGraph(NexusState)
     g.add_node("orchestrator", lambda s: core.orchestrator(s, llm))
     g.add_node("sql_analyst", lambda s: core.sql_analyst(s, llm, guard))
     g.add_node("executor", lambda s: core.executor(s, run_select))
+    g.add_node("findings", lambda s: core.findings_agent(s, run_findings))
     g.add_node("writer", lambda s: core.writer(s, llm))
     g.add_node("validator", core.validator)
 
@@ -49,8 +63,9 @@ def build_graph(llm, guard: Callable, run_select: Callable):
     g.add_conditional_edges("orchestrator", lambda s: s.get("route", "reject"),
                             {"sql": "sql_analyst", "reject": END})
     g.add_conditional_edges("sql_analyst",
-                            lambda s: "reject" if s.get("route") == "reject" else "run",
-                            {"run": "executor", "reject": END})
+                            lambda s: s.get("route") if s.get("route") in ("reject", "findings") else "run",
+                            {"run": "executor", "reject": END, "findings": "findings"})
+    g.add_edge("findings", "writer")
 
     def after_executor(s):
         if s.get("sql_error") and s.get("sql_attempts", 0) < core.MAX_SQL_ATTEMPTS:
@@ -63,7 +78,8 @@ def build_graph(llm, guard: Callable, run_select: Callable):
     return g.compile()
 
 
-def ask(question: str, llm, guard: Callable, run_select: Callable) -> dict:
+def ask(question: str, llm, guard: Callable, run_select: Callable,
+        run_findings: Callable | None = None) -> dict:
     """Run the full workflow for one question and return the final state."""
-    graph = build_graph(llm, guard, run_select)
+    graph = build_graph(llm, guard, run_select, run_findings)
     return graph.invoke({"question": question, "evidence": [], "log": [], "sql_attempts": 0})

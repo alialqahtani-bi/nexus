@@ -3,7 +3,8 @@ r"""Ask NEXUS a business question.
     .\nexus.ps1 ask "Which branch had the highest revenue in 2026?"
 
 Runs the agent workflow (orchestrator -> SQL analyst -> SQL guard -> executor ->
-writer -> validator) against the real database with the READ-ONLY role, prints the
+writer -> validator; general "what problems do we have?" questions use the analyst
+detectors as evidence instead of new SQL) against the real database with the READ-ONLY role, prints the
 answer with its evidence and validation, and appends the run to logs/agent_runs.jsonl.
 """
 import json
@@ -49,7 +50,7 @@ def main():
     print("=" * 72)
     print("QUESTION:", question)
     print("=" * 72)
-    if state.get("route") != "sql":
+    if state.get("route") == "reject":
         print("Not a data question for NEXUS:", state.get("route_reason", ""))
     else:
         v = state.get("validation", {})
@@ -85,7 +86,7 @@ def main():
     }
     with open(logs / "agent_runs.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
-    return 0 if state.get("route") != "sql" or state.get("validation", {}).get("ok") else 1
+    return 0 if state.get("route") == "reject" or state.get("validation", {}).get("ok") else 1
 
 
 if __name__ == "__main__":

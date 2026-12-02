@@ -5,6 +5,8 @@ Agents:
   sql_analyst   (LLM + guard)    decides if company data can answer it; if yes writes one SELECT,
                                  which the SQL guard must approve (one LLM call does both)
   executor      (deterministic)  runs the approved SQL with the read-only role; result = evidence
+  findings      (deterministic)  for "what problems do we have?" questions: runs the 7 analyst
+                                 detectors and turns their findings into evidence (no LLM SQL)
   writer        (LLM)            writes the answer from the evidence only, citing [E1], [E2] ...
   validator     (deterministic)  every number in the answer must exist in the evidence
 """
@@ -27,6 +29,9 @@ MAX_QUESTION_CHARS = 500
 SQL_SYSTEM = """You are a PostgreSQL analyst for a retail analytics system.
 If the question cannot be answered from the company data described below, reply with JSON only:
 {"route": "reject", "reason": "<short>"}.
+If the question asks in general what problems, risks, anomalies, alerts or issues the business has,
+or what needs attention or action now (not one specific metric), reply with JSON only:
+{"route": "findings", "reason": "<short>"}. The analyst detectors already answer that.
 Otherwise write ONE read-only SELECT query that answers the question.
 Rules: only tables in schema mart, always schema-qualified (mart.fact_sales); no INSERT/UPDATE/DELETE/DDL;
 aggregate in SQL; ROUND money and ratios to 2 decimals; compute every number the answer needs
@@ -119,6 +124,10 @@ def sql_analyst(state: dict, llm, guard: Callable) -> dict:
         prompt += f"\n\nYour previous query failed: {state['sql_error']}\nWrite a corrected query."
     try:
         reply = parse_json(llm.generate(prompt, system=SQL_SYSTEM).text)
+        if reply.get("route") == "findings" and not reply.get("sql"):
+            return {"sql_attempts": attempts, "route": "findings",
+                    "route_reason": str(reply.get("reason", "general problems question")),
+                    "log": [log_entry("sql_analyst", "route", True, "findings: use analyst detectors", start)]}
         if reply.get("route") == "reject" and not reply.get("sql"):
             reason = str(reply.get("reason", "not answerable from company data"))
             return {"sql_attempts": attempts, "route": "reject", "route_reason": reason,
@@ -152,6 +161,34 @@ def executor(state: dict, run_select: Callable) -> dict:
             "rows": clean_rows, "row_count": len(rows)}
     return {"evidence": [item], "sql_error": "",
             "log": [log_entry("executor", "run_sql", True, f"{evidence_id}: {len(rows)} rows", start)]}
+
+
+def findings_agent(state: dict, run_findings: Callable) -> dict:
+    """Evidence from the deterministic detectors. run_findings() returns finding dicts
+    (detector, type, entity, since, summary, metrics)."""
+    from nexus.report import PRIORITY, PRIORITY_LABEL, TITLES, arabic_summary
+
+    start = time.perf_counter()
+    try:
+        findings = run_findings()
+    except Exception as exc:  # noqa: BLE001
+        msg = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+        return {"log": [log_entry("findings", "run_detectors", False, msg, start)]}
+    findings = sorted(findings, key=lambda f: (PRIORITY.get(f["type"], 9), f.get("since") or ""))
+    columns = ["finding_no", "detector", "problem", "priority", "entity", "since",
+               "details_ar", "details_en"]
+    rows = []
+    for no, f in enumerate(findings, start=1):
+        entity = ", ".join(f"{k}={v}" for k, v in (f.get("entity") or {}).items())
+        rows.append([no, f["detector"], TITLES.get(f["type"], f["type"]),
+                     PRIORITY_LABEL.get(PRIORITY.get(f["type"], 3), ""), entity,
+                     f.get("since") or "", arabic_summary(f), f.get("summary", "")])
+    evidence_id = f"E{len(state.get('evidence', [])) + 1}"
+    item = {"id": evidence_id, "sql": "analyst detectors D1-D7 (see .\\nexus.ps1 detect)",
+            "columns": columns, "rows": rows[:MAX_EVIDENCE_ROWS], "row_count": len(rows)}
+    return {"evidence": [item],
+            "log": [log_entry("findings", "run_detectors", True,
+                              f"{evidence_id}: {len(rows)} finding(s)", start)]}
 
 
 def evidence_answer(evidence: list) -> str:

@@ -164,3 +164,58 @@ def test_writer_falls_back_to_evidence_when_llm_fails():
     out = core.writer(state, DownLLM())
     assert out["writer_fallback"] is True and "Riyadh" in out["answer"] and "[E1]" in out["answer"]
     assert core.validator(dict(state, answer=out["answer"]))["validation"]["ok"] is True
+
+
+# ------------------------------------------------------------------ findings route (detectors as evidence)
+FINDINGS = [
+    {"detector": "D2", "type": "cost_spike", "entity": {"branch_id": "B05", "expense_type": "rent"},
+     "since": "2026-06-01", "summary": "B05 rent at 157% of baseline",
+     "metrics": {"branch_id": "B05", "expense_type": "rent", "ratio": 1.57, "peer_median": 1.01}},
+    {"detector": "D1", "type": "sales_decline", "entity": {"branch_id": "B07"},
+     "since": "2026-05-01", "summary": "B07 units at 63% of baseline",
+     "metrics": {"branch_id": "B07", "ratio": 0.63, "peer_median": 0.97}},
+]
+
+
+def test_sql_analyst_routes_general_problem_questions_to_findings():
+    out = core.sql_analyst({"question": "What problems do we have?"},
+                           ScriptedLLM(['{"route": "findings", "reason": "general"}']), allow_all)
+    assert out["route"] == "findings" and "sql" not in out
+
+
+def test_findings_agent_builds_prioritised_evidence_with_arabic_details():
+    out = core.findings_agent({"question": "q", "evidence": []}, lambda: FINDINGS)
+    e = out["evidence"][0]
+    assert e["id"] == "E1" and e["row_count"] == 2
+    assert [r[1] for r in e["rows"]] == ["D1", "D2"]  # high priority (sales decline) first
+    assert "B05" in e["rows"][1][6] and "157%" in e["rows"][1][6]
+
+
+def test_findings_answer_is_validated_against_detector_evidence():
+    out = core.findings_agent({"question": "q", "evidence": []}, lambda: FINDINGS)
+    state = {"question": "ما المشكلات؟", "evidence": out["evidence"],
+             "answer": "توجد 2 مشكلتان: إيجار B05 عند 157% [E1]، ومبيعات B07 عند 63% [E1]."}
+    assert core.validator(state)["validation"]["ok"] is True
+    state["answer"] = "إيجار B05 عند 190% [E1]."
+    assert core.validator(state)["validation"]["ok"] is False
+
+
+def test_findings_agent_reports_detector_failure():
+    def broken():
+        raise RuntimeError("database down")
+    out = core.findings_agent({"question": "q"}, broken)
+    assert "evidence" not in out and out["log"][0]["ok"] is False
+
+
+def test_full_graph_findings_route_uses_detectors_not_sql():
+    pytest.importorskip("langgraph")
+    from nexus.agents.graph import ask
+
+    llm = ScriptedLLM(['{"route": "findings", "reason": "general"}',
+                       "أهم مشكلة: مبيعات B07 نزلت إلى 63% [E1]."])
+    sql_calls = []
+    state = ask("ما المشكلات الحالية؟", llm, allow_all,
+                lambda sql: sql_calls.append(sql) or ([], []), run_findings=lambda: FINDINGS)
+    assert state["validation"]["ok"] is True and sql_calls == []
+    assert [e["agent"] for e in state["log"]] == ["orchestrator", "sql_analyst", "findings",
+                                                  "writer", "validator"]

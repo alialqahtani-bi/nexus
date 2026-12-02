@@ -15,6 +15,7 @@ flowchart TB
     subgraph Agents[وكلاء LangGraph - src/nexus/agents]
         O[Orchestrator - فحص سريع بدون LLM] --> A[SQL Analyst: يقرر ويكتب الاستعلام في استدعاء واحد] --> G{SQL Guard}
         A -->|ليس سؤال بيانات| R[رفض]
+        A -->|سؤال عام عن المشكلات| F[Findings: نتائج المحللين السبعة] --> W
         G -->|مقبول| X[Executor - قراءة فقط]
         G -->|مرفوض| A
         X -->|خطأ| A
@@ -26,6 +27,7 @@ flowchart TB
         D1[D1 تراجع المبيعات] & D2[D2 قفزة المصاريف] & D3[D3 هامش المورد] & D4[D4 مخزون راكد] & D5[D5 نفاد] & D6[D6 سعر شاذ] & D7[D7 تكرار]
     end
     DET --> Det --> G
+    F --> Det
 
     X --> PG[(PostgreSQL - mart)]
     Det --> PG
