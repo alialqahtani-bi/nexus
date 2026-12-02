@@ -6,6 +6,8 @@ NEXUS command runner. Use it from the NEXUS folder in PowerShell:
     .\nexus.ps1 doctor         # check everything NEXUS needs (read-only)
     .\nexus.ps1 test           # offline unit tests (no database, no Power BI)
     .\nexus.ps1 ask "question" # ask the agents a business question (needs database + Gemini key)
+    .\nexus.ps1 detect         # run the analyst detectors and score them (needs database only)
+    .\nexus.ps1 report         # build the Arabic executive report in reports\ (needs database only)
     .\nexus.ps1 live           # live checks: LLM, SQL vs DAX reconciliation (Power BI must be open)
     .\nexus.ps1 backup         # back up project files + database to ..\NEXUS-backups
     .\nexus.ps1 restore-check  # prove the latest backup can be restored (changes nothing)
@@ -50,6 +52,14 @@ try {
             Need-Venv
             if (-not $Question) { Write-Host 'Usage: .\nexus.ps1 ask "your question"' -ForegroundColor Yellow; exit 2 }
             & $Py (Join-Path $Root "scripts\ask.py") $Question
+        }
+        "detect" {
+            Need-Venv
+            & $Py (Join-Path $Root "scripts\detect.py")
+        }
+        "report" {
+            Need-Venv
+            & $Py (Join-Path $Root "scripts\report.py")
         }
         "live" {
             Need-Venv
@@ -99,6 +109,8 @@ try {
             Write-Host "  .\nexus.ps1 test           offline unit tests"
             Write-Host '  .\nexus.ps1 ask "..."      ask the agents a business question'
             Write-Host "                            (results are saved in logs\agent_runs.jsonl)"
+            Write-Host "  .\nexus.ps1 detect         run the analyst detectors and score them vs the planted problems"
+            Write-Host "  .\nexus.ps1 report         build the Arabic executive report (reports\*.html)"
             Write-Host "  .\nexus.ps1 live           live checks (Gemini + SQL vs DAX; open Power BI first)"
             Write-Host "  .\nexus.ps1 backup         back up files + database"
             Write-Host "  .\nexus.ps1 restore-check  prove the latest backup restores (changes nothing)"
