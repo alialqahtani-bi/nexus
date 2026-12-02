@@ -14,13 +14,16 @@ annotation PBI_QueryOrder = ["agent_runs","dim_branch","dim_product","fact_sales
 annotation PBI_ProTooling = ["DaxQueryView_Desktop","DevMode"]
 
 ref table agent_runs
+ref table DateTableTemplate_d6eec749-ed29-413f-9b2f-e283119cbd93
+ref table LocalDateTable_e3035738-e729-4a97-9114-31944fa92314
 ref table dim_branch
 ref table dim_product
 ref table fact_sales
 ref table fact_inventory
 ref table fact_opex
-ref table DateTableTemplate_d6eec749-ed29-413f-9b2f-e283119cbd93
-ref table LocalDateTable_e3035738-e729-4a97-9114-31944fa92314
+ref table LocalDateTable_b258b22c-c9b4-4792-9dff-8a7f17d73a6f
+ref table LocalDateTable_da7b1a7d-5bd8-4d39-97ad-c6c7c836eccb
+ref table LocalDateTable_db2d86c9-e2d1-470a-9377-f00bb69078bd
 
 ref cultureInfo en-US
 

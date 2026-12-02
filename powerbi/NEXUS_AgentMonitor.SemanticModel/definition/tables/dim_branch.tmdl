@@ -36,3 +36,4 @@ table dim_branch
 				    Typed
 
 	annotation PBI_ResultType = Table
+

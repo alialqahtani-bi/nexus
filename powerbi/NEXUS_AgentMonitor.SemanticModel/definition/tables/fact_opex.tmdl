@@ -12,7 +12,14 @@ table fact_opex
 		summarizeBy: none
 		sourceColumn: month
 
+		variation Variation
+			isDefault
+			relationship: c0cb2f70-238d-4807-964d-b71b5e2b99be
+			defaultHierarchy: LocalDateTable_db2d86c9-e2d1-470a-9377-f00bb69078bd.'Date Hierarchy'
+
 		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
 
 	column branch_id
 		dataType: string
@@ -50,3 +57,4 @@ table fact_opex
 				    Typed
 
 	annotation PBI_ResultType = Table
+

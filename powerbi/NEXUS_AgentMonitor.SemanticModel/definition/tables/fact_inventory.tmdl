@@ -14,7 +14,14 @@ table fact_inventory
 		summarizeBy: none
 		sourceColumn: month
 
+		variation Variation
+			isDefault
+			relationship: eec5f0c5-b5eb-4b8a-8764-70f35b51c602
+			defaultHierarchy: LocalDateTable_da7b1a7d-5bd8-4d39-97ad-c6c7c836eccb.'Date Hierarchy'
+
 		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
 
 	column branch_id
 		dataType: string
@@ -61,3 +68,4 @@ table fact_inventory
 				    Typed
 
 	annotation PBI_ResultType = Table
+

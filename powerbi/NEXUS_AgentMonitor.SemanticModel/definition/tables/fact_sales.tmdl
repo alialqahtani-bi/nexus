@@ -33,7 +33,7 @@ table fact_sales
 		dataType: int64
 		formatString: 0
 		lineageTag: 0a7d7091-c5b1-4282-bb64-f942460693aa
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: sale_id
 
 		annotation SummarizationSetBy = Automatic
@@ -45,7 +45,14 @@ table fact_sales
 		summarizeBy: none
 		sourceColumn: month
 
+		variation Variation
+			isDefault
+			relationship: ca6675f1-eef9-47e6-8ebc-e29f411915a1
+			defaultHierarchy: LocalDateTable_b258b22c-c9b4-4792-9dff-8a7f17d73a6f.'Date Hierarchy'
+
 		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
 
 	column branch_id
 		dataType: string
@@ -76,7 +83,7 @@ table fact_sales
 		dataType: decimal
 		formatString: #,0.00
 		lineageTag: c60cda67-b472-4417-b366-42f258df37c2
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: unit_price
 
 		annotation SummarizationSetBy = Automatic
@@ -94,7 +101,7 @@ table fact_sales
 		dataType: decimal
 		formatString: #,0.00
 		lineageTag: 12a9c1e2-f25d-46a0-80e5-5fc1789994a4
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: unit_cost
 
 		annotation SummarizationSetBy = Automatic
@@ -119,3 +126,4 @@ table fact_sales
 				    Typed
 
 	annotation PBI_ResultType = Table
+

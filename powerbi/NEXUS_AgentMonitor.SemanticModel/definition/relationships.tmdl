@@ -22,3 +22,19 @@ relationship ec5d5264-9a6c-4972-8319-d54250808648
 relationship 28ddfc96-9a36-4990-9616-bfce1e5ff44a
 	fromColumn: fact_opex.branch_id
 	toColumn: dim_branch.branch_id
+
+relationship ca6675f1-eef9-47e6-8ebc-e29f411915a1
+	joinOnDateBehavior: datePartOnly
+	fromColumn: fact_sales.month
+	toColumn: LocalDateTable_b258b22c-c9b4-4792-9dff-8a7f17d73a6f.Date
+
+relationship eec5f0c5-b5eb-4b8a-8764-70f35b51c602
+	joinOnDateBehavior: datePartOnly
+	fromColumn: fact_inventory.month
+	toColumn: LocalDateTable_da7b1a7d-5bd8-4d39-97ad-c6c7c836eccb.Date
+
+relationship c0cb2f70-238d-4807-964d-b71b5e2b99be
+	joinOnDateBehavior: datePartOnly
+	fromColumn: fact_opex.month
+	toColumn: LocalDateTable_db2d86c9-e2d1-470a-9377-f00bb69078bd.Date
+
