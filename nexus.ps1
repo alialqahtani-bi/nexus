@@ -91,14 +91,32 @@ try {
             New-Item -ItemType Directory -Force -Path $bk | Out-Null
             $name = Split-Path $Root -Leaf
             tar.exe -czf (Join-Path $bk "NEXUS_files.tar.gz") -C (Split-Path $Root -Parent) --exclude "$name/.venv" $name
-            Write-Host "Database backup (asks for the postgres password twice):"
-            & "$PgBin\pg_dump.exe" -U postgres -h localhost -d nexus -F c -f (Join-Path $bk "nexus_db.dump")
-            & "$PgBin\pg_dumpall.exe" -U postgres -h localhost --globals-only -f (Join-Path $bk "db_roles.sql")
+            # Ask once; the password lives only in this process's environment and is removed right after.
+            $sec = Read-Host "postgres password (for the database backup)" -AsSecureString
+            $env:PGPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
+                [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+            try {
+                & "$PgBin\pg_dump.exe" -U postgres -h localhost -d nexus -F c -f (Join-Path $bk "nexus_db.dump")
+                $dumpOk = $LASTEXITCODE -eq 0
+                & "$PgBin\pg_dumpall.exe" -U postgres -h localhost --globals-only -f (Join-Path $bk "db_roles.sql")
+                $rolesOk = $LASTEXITCODE -eq 0
+            } finally {
+                Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+            }
             Get-ChildItem $bk | Select-Object Name, Length | Format-Table -AutoSize
-            Write-Host "Backup saved in $bk" -ForegroundColor Green
+            $dump = Get-Item (Join-Path $bk "nexus_db.dump") -ErrorAction SilentlyContinue
+            if ($dumpOk -and $rolesOk -and $dump -and $dump.Length -gt 0) {
+                Write-Host "Backup saved in $bk" -ForegroundColor Green
+            } else {
+                Write-Host "BACKUP INCOMPLETE: the database part failed (wrong or empty password?)." -ForegroundColor Red
+                Write-Host "The incomplete folder was renamed so restore-check never uses it. Run backup again." -ForegroundColor Red
+                Rename-Item $bk ($stamp + "_FAILED")
+                exit 1
+            }
         }
         "restore-check" {
-            $bk = (Get-ChildItem $Backups -Directory | Sort-Object Name | Select-Object -Last 1).FullName
+            $bk = (Get-ChildItem $Backups -Directory | Where-Object { $_.Name -notlike "*_FAILED" } |
+                   Sort-Object Name | Select-Object -Last 1).FullName
             if (-not $bk) { Write-Host "No backup found in $Backups" -ForegroundColor Red; exit 1 }
             $t = Join-Path $env:TEMP "nexus_restore_check"
             if (Test-Path $t) { Remove-Item -Recurse -Force $t }
