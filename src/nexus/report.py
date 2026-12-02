@@ -28,7 +28,7 @@ TITLES = {
     "supplier_cost_increase": "تآكل هامش ربح مورّد",
     "dead_stock": "مخزون راكد",
     "stockout": "نفاد منتج من الأكثر مبيعًا",
-    "price_anomaly": "سعر بيع شاذ",
+    "price_anomaly": "سعر بيع غير معتاد",
     "duplicate_rows": "سجلات مبيعات مكررة",
 }
 PRIORITY = {"supplier_cost_increase": 1, "sales_decline": 1, "cost_spike": 2, "stockout": 2,
@@ -147,6 +147,9 @@ h1{{margin-bottom:4px}} .muted{{color:#6b7280;font-size:14px}}
 table{{border-collapse:collapse;width:100%;margin:8px 0 16px}} td,th{{border:1px solid #e5e7eb;padding:6px 8px;text-align:right;vertical-align:top}}
 th{{background:#f9fafb}} .p1{{color:#b91c1c;font-weight:bold}} .p2{{color:#b45309;font-weight:bold}} .p3{{color:#1d4ed8;font-weight:bold}}
 pre{{background:#f9fafb;border:1px solid #e5e7eb;padding:8px;overflow-x:auto;direction:ltr;text-align:left;font-size:12px}}
+@media print{{pre{{white-space:pre-wrap;word-break:break-all;overflow:visible;font-size:9px}}
+h2,h3{{break-after:avoid}}tr,li,pre{{break-inside:avoid}}
+body{{-webkit-print-color-adjust:exact;print-color-adjust:exact}}}}
 .ok{{background:#ecfdf5;border:1px solid #a7f3d0;padding:8px 12px;border-radius:8px}}
 </style></head><body>
 <h1>NEXUS - التقرير التنفيذي</h1>
