@@ -13,12 +13,18 @@ before it is reported.
 
 | Capability | How it is verified |
 |---|---|
+| **Multi-agent Q&A** (LangGraph): orchestrator, SQL analyst, SQL guard, read-only executor, writer, validator. Arabic and English questions | `.\nexus.ps1 ask "..."`; every number in the answer must exist in the query results |
+| **7 analyst detectors** (sales, opex, supplier margin, dead stock, stockout, price anomaly, duplicates) | `.\nexus.ps1 detect`: **7/7 planted problems found, 100% precision, 0 false positives on clean data** |
+| **Arabic executive report** (KPIs, prioritised issues, recommendations, evidence SQL) | `.\nexus.ps1 report`; no LLM is used for any number or recommendation |
 | AI agent reads a Power BI semantic model through Microsoft's official Power BI MCP server (read-only) | `scripts/pbi_mcp_smoke_test.py` passes 6/6 checks |
-| Every KPI is defined once in SQL and in DAX (metrics registry) | `tests/test_metrics.py` |
-| **Cross-engine reconciliation:** each KPI is computed in PostgreSQL (SQL) and in Power BI (DAX) and is marked VERIFIED only if both agree | `scripts/reconcile_kpis.py` gives 7/7 VERIFIED |
-| Least-privilege database access: the analyst role is read-only and has a 15 s statement timeout | `scripts/db_security_test.py` blocks 3/3 write attempts |
-| Audit log of every MCP tool call (tool, operation, duration, result) | Printed by the reconciliation run |
-| Unit tests, no Power BI needed | `pytest` gives 11 passing |
+| **Cross-engine reconciliation:** each KPI computed in PostgreSQL (SQL) and Power BI (DAX), VERIFIED only if both agree | `.\nexus.ps1 live` gives 7/7 VERIFIED |
+| AST-based SQL guard: one SELECT over schema `mart`, dangerous functions blocked, row limit | 18/18 attack patterns rejected in tests |
+| Least-privilege database access: read-only role with 15 s timeout | `scripts/db_security_test.py` blocks 3/3 write attempts |
+| LLM layer with retry, backoff and 3 fallback models; full call log | unit tests with a fake client |
+| Operations: `setup`, `doctor`, `test`, `backup`, `restore-check` | `.\nexus.ps1 doctor` gives 13/13 PASS |
+| Unit tests (no database, no Power BI, no API key needed) | `.\nexus.ps1 test` gives 82 passing |
+
+Documentation (Arabic): [installation guide](docs/INSTALL_AR.md), [architecture](docs/ARCHITECTURE.md), [status and test results](docs/STATUS_AR.md).
 
 ## How the verification works
 
@@ -40,6 +46,8 @@ flowchart LR
 | Agent tools | Model Context Protocol (MCP) Python SDK 2.x |
 | BI | Power BI Desktop, PBIP / TMDL project format, Power BI Authoring MCP server (local, `--readonly`) |
 | Database | PostgreSQL 18 (`staging`, `mart`, `app` schemas) |
+| Agents | LangGraph 1.2, Google Gemini (free tier) |
+| SQL safety | sqlglot (AST parsing) |
 | Tests | pytest |
 
 ## Repository layout
@@ -58,13 +66,18 @@ docs/          Documentation
 ## Run it locally (Windows)
 
 Requirements: Windows 10/11, Power BI Desktop, Python 3.11+, Node.js LTS, PostgreSQL 16+.
+Full step-by-step guide (Arabic): [docs/INSTALL_AR.md](docs/INSTALL_AR.md).
 
 ```powershell
-git clone https://github.com/alialqahtani-bi/nexus.git
-cd nexus
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pytest
+git clone https://github.com/alialqahtani-bi/nexus.git NEXUS
+cd NEXUS
+.\nexus.ps1 setup
+.\scripts\setup_database.ps1
+.\.venv\Scripts\python.exe scripts\generate_company_data.py
+.\.venv\Scripts\python.exe scripts\load_company_data.py
+.\nexus.ps1 doctor
+.\nexus.ps1 detect
+.\nexus.ps1 report
 ```
 
 For the live checks, open `powerbi/NEXUS_AgentMonitor.pbip` in Power BI Desktop,
@@ -84,10 +97,11 @@ create a `.env` file with the database settings (`NEXUS_DB_HOST`, `NEXUS_DB_PORT
 - [x] Power BI MCP integration (read-only)
 - [x] PostgreSQL with least-privilege roles
 - [x] Cross-engine KPI reconciliation (SQL vs DAX)
-- [ ] SQL guard: parse every agent query and allow only safe `SELECT`
-- [ ] Multi-agent workflow with LangGraph (Orchestrator, SQL Analyst, BI, Validation, ...)
-- [ ] Realistic company dataset with planted issues and an evaluation score
-- [ ] Executive report with every recommendation linked to its evidence
+- [x] SQL guard: parse every agent query and allow only safe `SELECT`
+- [x] Multi-agent workflow with LangGraph (orchestrator, SQL analyst, executor, writer, validator)
+- [x] Realistic company dataset with planted issues and an evaluation score (7/7)
+- [x] Executive report with every recommendation linked to its evidence
+- [ ] Company tables in the Power BI model and SQL vs DAX reconciliation for them
 - [ ] Web interface (Next.js): dashboard, agent activity log, workflow view
 
 ## Author

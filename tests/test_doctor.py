@@ -40,3 +40,9 @@ def test_secret_values_never_appear_in_output():
     values = dict(FULL, NEXUS_APP_PASSWORD="s3cret-value", GEMINI_API_KEY="AIzaSECRET")
     text = " ".join(" ".join(r) for r in doctor.check_env_keys(values))
     assert "s3cret-value" not in text and "AIzaSECRET" not in text
+
+
+def test_env_example_lists_every_required_key():
+    example = Path(__file__).resolve().parents[1] / ".env.example"
+    values = doctor.read_env_file(example)
+    assert set(doctor.REQUIRED_KEYS) <= set(values)
