@@ -1,0 +1,207 @@
+"""NEXUS agents - the work each agent does, independent of the graph library.
+
+Agents:
+  orchestrator  (LLM)            decides whether the question can be answered from company data
+  sql_analyst   (LLM + guard)    writes one SELECT; the SQL guard must approve it
+  executor      (deterministic)  runs the approved SQL with the read-only role; result = evidence
+  writer        (LLM)            writes the answer from the evidence only, citing [E1], [E2] ...
+  validator     (deterministic)  every number in the answer must exist in the evidence
+"""
+from __future__ import annotations
+
+import datetime as dt
+import decimal
+import json
+import re
+import time
+from typing import Any, Callable
+
+from nexus.catalog import MART_CATALOG
+
+MAX_SQL_ATTEMPTS = 3
+MAX_EVIDENCE_ROWS = 50
+
+ORCHESTRATOR_SYSTEM = """You route questions for a retail analytics system.
+Answer "sql" if the question can be answered from the company data described below,
+otherwise "reject". Reply with JSON only: {"route": "sql" | "reject", "reason": "<short>"}.
+""" + MART_CATALOG
+
+SQL_SYSTEM = """You are a PostgreSQL analyst. Write ONE read-only SELECT query that answers the question.
+Rules: only tables in schema mart, always schema-qualified (mart.fact_sales); no INSERT/UPDATE/DELETE/DDL;
+aggregate in SQL; ROUND money and ratios to 2 decimals; compute every number the answer needs
+(totals, differences, percentages) inside the query; return at most 50 rows.
+Reply with JSON only: {"sql": "<query>", "explanation": "<one sentence>"}.
+""" + MART_CATALOG
+
+WRITER_SYSTEM = """You write short answers for business managers.
+Use ONLY the evidence tables given. Copy numbers exactly as they appear in the evidence
+(you may round to 2 decimals). Never estimate, never compute new numbers, never use K/M abbreviations.
+Cite the evidence id after each fact, like [E1]. Answer in the same language as the question.
+If the evidence is empty, say that no data was found."""
+
+
+# ------------------------------------------------------------------ helpers
+def parse_json(text: str) -> dict:
+    """Extract the first JSON object from an LLM reply (handles ```json fences)."""
+    text = (text or "").strip()
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
+    candidate = fenced.group(1) if fenced else None
+    if candidate is None:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            raise ValueError(f"no JSON object in reply: {text[:120]!r}")
+        candidate = text[start:end + 1]
+    return json.loads(candidate)
+
+
+def to_jsonable(value: Any) -> Any:
+    if isinstance(value, decimal.Decimal):
+        return float(value)
+    if isinstance(value, (dt.date, dt.datetime)):
+        return value.isoformat()
+    return value
+
+
+def log_entry(agent: str, action: str, ok: bool, detail: str, start: float) -> dict:
+    return {"agent": agent, "action": action, "ok": ok, "detail": detail[:300],
+            "ms": round((time.perf_counter() - start) * 1000, 1)}
+
+
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
+_NUMBER = re.compile(r"(?<![\w.])-?\d[\d,]*(?:\.\d+)?")
+
+
+def extract_numbers(text: str) -> list[float]:
+    """All numbers in a text. Ignores evidence citations like [E1]. Handles Arabic digits."""
+    text = re.sub(r"\[E\d+\]", " ", str(text).translate(_ARABIC_DIGITS))
+    numbers = []
+    for match in _NUMBER.findall(text):
+        cleaned = match.replace(",", "")
+        try:
+            numbers.append(float(cleaned))
+        except ValueError:
+            continue
+    return numbers
+
+
+def number_supported(value: float, allowed: list[float]) -> bool:
+    for b in allowed:
+        if abs(value - b) < 1e-9:
+            return True
+        for digits in range(0, 5):
+            if abs(value - round(b, digits)) < 1e-9:
+                return True
+    return False
+
+
+# ------------------------------------------------------------------ agents
+def orchestrator(state: dict, llm) -> dict:
+    start = time.perf_counter()
+    try:
+        reply = parse_json(llm.generate(state["question"], system=ORCHESTRATOR_SYSTEM).text)
+        route = "sql" if reply.get("route") == "sql" else "reject"
+        reason = str(reply.get("reason", ""))
+    except Exception as exc:  # noqa: BLE001
+        route, reason = "reject", f"orchestrator error: {exc}"
+    return {"route": route, "route_reason": reason,
+            "log": [log_entry("orchestrator", "route", route == "sql", f"{route}: {reason}", start)]}
+
+
+def sql_analyst(state: dict, llm, guard: Callable) -> dict:
+    start = time.perf_counter()
+    attempts = state.get("sql_attempts", 0) + 1
+    prompt = f"Question: {state['question']}"
+    if state.get("sql_error"):
+        prompt += f"\n\nYour previous query failed: {state['sql_error']}\nWrite a corrected query."
+    try:
+        reply = parse_json(llm.generate(prompt, system=SQL_SYSTEM).text)
+        sql = str(reply.get("sql", "")).strip()
+    except Exception as exc:  # noqa: BLE001
+        return {"sql_attempts": attempts, "sql": "", "safe_sql": "", "sql_error": f"bad reply: {exc}",
+                "log": [log_entry("sql_analyst", "write_sql", False, f"bad reply: {exc}", start)]}
+    verdict = guard(sql)
+    if not verdict.allowed:
+        return {"sql_attempts": attempts, "sql": sql, "safe_sql": "",
+                "sql_error": f"rejected by SQL guard: {verdict.reason}",
+                "log": [log_entry("sql_guard", "check", False, verdict.reason, start)]}
+    return {"sql_attempts": attempts, "sql": sql, "safe_sql": verdict.sql, "sql_error": "",
+            "log": [log_entry("sql_analyst", "write_sql", True, f"approved; tables {verdict.tables}", start)]}
+
+
+def executor(state: dict, run_select: Callable) -> dict:
+    start = time.perf_counter()
+    if not state.get("safe_sql"):
+        return {"log": [log_entry("executor", "skip", False, "no approved SQL", start)]}
+    try:
+        columns, rows = run_select(state["safe_sql"])
+    except Exception as exc:  # noqa: BLE001
+        msg = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+        return {"sql_error": f"database error: {msg}",
+                "log": [log_entry("executor", "run_sql", False, msg, start)]}
+    evidence_id = f"E{len(state.get('evidence', [])) + 1}"
+    clean_rows = [[to_jsonable(v) for v in row] for row in rows[:MAX_EVIDENCE_ROWS]]
+    item = {"id": evidence_id, "sql": state["safe_sql"], "columns": list(columns),
+            "rows": clean_rows, "row_count": len(rows)}
+    return {"evidence": [item], "sql_error": "",
+            "log": [log_entry("executor", "run_sql", True, f"{evidence_id}: {len(rows)} rows", start)]}
+
+
+def evidence_answer(evidence: list) -> str:
+    """Plain answer built from the evidence itself, used when the LLM writer is unavailable."""
+    if not evidence:
+        return ""
+    lines = ["(AI writer unavailable - showing the verified query result directly)"]
+    for e in evidence:
+        for row in e["rows"][:10]:
+            pairs = ", ".join(f"{c}: {v}" for c, v in zip(e["columns"], row))
+            lines.append(f"- {pairs} [{e['id']}]")
+        if e["row_count"] > 10:
+            lines.append(f"- ... {e['row_count'] - 10} more row(s) [{e['id']}]")
+    return "\n".join(lines)
+
+
+def writer(state: dict, llm) -> dict:
+    start = time.perf_counter()
+    evidence = state.get("evidence", [])
+    blocks = [f"[{e['id']}] columns: {e['columns']}\nrows: {json.dumps(e['rows'], ensure_ascii=False)}"
+              for e in evidence]
+    prompt = f"Question: {state['question']}\n\nEvidence:\n" + ("\n\n".join(blocks) or "(none)")
+    try:
+        answer = llm.generate(prompt, system=WRITER_SYSTEM).text
+    except Exception as exc:  # noqa: BLE001
+        answer = evidence_answer(evidence)
+        detail = f"LLM failed, used evidence fallback: {exc}" if answer else str(exc)
+        return {"answer": answer, "writer_fallback": bool(answer),
+                "log": [log_entry("writer", "write", False, detail, start)]}
+    return {"answer": answer, "log": [log_entry("writer", "write", True, f"{len(answer)} chars", start)]}
+
+
+def validator(state: dict) -> dict:
+    start = time.perf_counter()
+    answer = state.get("answer", "")
+    evidence = state.get("evidence", [])
+    allowed = extract_numbers(state.get("question", ""))
+    for e in evidence:
+        for row in e["rows"]:
+            for cell in row:
+                if isinstance(cell, (int, float)) and not isinstance(cell, bool):
+                    allowed.append(float(cell))
+                else:
+                    allowed.extend(extract_numbers(str(cell)))
+    found = extract_numbers(answer)
+    unsupported = [n for n in found if not number_supported(n, allowed)]
+    cited = bool(re.search(r"\[E\d+\]", answer))
+    problems = []
+    if not answer:
+        problems.append("empty answer")
+    if not evidence:
+        problems.append("no evidence")
+    if evidence and not cited:
+        problems.append("answer does not cite evidence")
+    if unsupported:
+        problems.append("numbers not in evidence: " + ", ".join(f"{n:g}" for n in unsupported))
+    ok = not problems
+    result = {"ok": ok, "numbers_checked": len(found), "unsupported": unsupported, "problems": problems}
+    return {"validation": result,
+            "log": [log_entry("validator", "check", ok,
+                              f"{len(found)} numbers checked" if ok else "; ".join(problems), start)]}

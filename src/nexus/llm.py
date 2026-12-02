@@ -14,6 +14,8 @@ from typing import Callable
 RETRYABLE = {429, 500, 502, 503, 504}   # busy or rate limited: wait and retry
 SKIP_MODEL = {404}                      # model not available: try the next one
 FATAL = {400, 401, 403}                 # bad request or bad key: stop now
+# Comma-separated backup models, tried in order when the primary is busy.
+DEFAULT_FALLBACKS = "gemini-3.8-flash,gemini-3.5-flash,gemini-2.5-flash"
 
 
 class LLMError(RuntimeError):
@@ -65,9 +67,9 @@ class LLM:
     @classmethod
     def from_env(cls, **kwargs) -> "LLM":
         primary = os.environ.get("NEXUS_LLM_MODEL", "gemini-4-hydrogen")
-        fallback = os.environ.get("NEXUS_LLM_FALLBACK", "gemini-3.8-flash")
-        models = [m for m in (primary, fallback) if m]
-        return cls(list(dict.fromkeys(models)), **kwargs)
+        fallbacks = os.environ.get("NEXUS_LLM_FALLBACK", DEFAULT_FALLBACKS)
+        models = [primary] + [m.strip() for m in fallbacks.split(",")]
+        return cls(list(dict.fromkeys(m for m in models if m)), **kwargs)
 
     def generate(self, prompt: str, system: str | None = None) -> LLMResult:
         config = {"system_instruction": system} if system else None

@@ -4,3 +4,4 @@ python-dotenv>=1.0
 pytest>=9.0
 sqlglot>=30,<31
 google-genai>=1.0
+langgraph>=1.2,<2

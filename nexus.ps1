@@ -5,11 +5,12 @@ NEXUS command runner. Use it from the NEXUS folder in PowerShell:
     .\nexus.ps1 setup          # create .venv and install requirements (new machine)
     .\nexus.ps1 doctor         # check everything NEXUS needs (read-only)
     .\nexus.ps1 test           # offline unit tests (no database, no Power BI)
+    .\nexus.ps1 ask "question" # ask the agents a business question (needs database + Gemini key)
     .\nexus.ps1 live           # live checks: LLM, SQL vs DAX reconciliation (Power BI must be open)
     .\nexus.ps1 backup         # back up project files + database to ..\NEXUS-backups
     .\nexus.ps1 restore-check  # prove the latest backup can be restored (changes nothing)
 #>
-param([string]$Command = "help")
+param([string]$Command = "help", [string]$Question = "")
 
 $Root    = $PSScriptRoot
 $Py      = Join-Path $Root ".venv\Scripts\python.exe"
@@ -44,6 +45,11 @@ try {
         "test" {
             Need-Venv
             & $Py -m pytest -q
+        }
+        "ask" {
+            Need-Venv
+            if (-not $Question) { Write-Host 'Usage: .\nexus.ps1 ask "your question"' -ForegroundColor Yellow; exit 2 }
+            & $Py (Join-Path $Root "scripts\ask.py") $Question
         }
         "live" {
             Need-Venv
@@ -91,6 +97,8 @@ try {
             Write-Host "  .\nexus.ps1 setup          create .venv and install requirements"
             Write-Host "  .\nexus.ps1 doctor         check everything NEXUS needs (read-only)"
             Write-Host "  .\nexus.ps1 test           offline unit tests"
+            Write-Host '  .\nexus.ps1 ask "..."      ask the agents a business question'
+            Write-Host "                            (results are saved in logs\agent_runs.jsonl)"
             Write-Host "  .\nexus.ps1 live           live checks (Gemini + SQL vs DAX; open Power BI first)"
             Write-Host "  .\nexus.ps1 backup         back up files + database"
             Write-Host "  .\nexus.ps1 restore-check  prove the latest backup restores (changes nothing)"

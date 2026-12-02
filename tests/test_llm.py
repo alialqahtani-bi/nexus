@@ -80,3 +80,10 @@ def test_all_models_fail():
     with pytest.raises(LLMError, match="all models failed"):
         llm.generate("hi")
     assert len(llm.log) == 6
+
+
+def test_from_env_reads_comma_separated_fallbacks(monkeypatch):
+    monkeypatch.setenv("NEXUS_LLM_MODEL", "main")
+    monkeypatch.setenv("NEXUS_LLM_FALLBACK", "b1, b2,main,,b3")
+    llm = LLM.from_env(client=FakeClient({}))
+    assert llm.models == ["main", "b1", "b2", "b3"]
