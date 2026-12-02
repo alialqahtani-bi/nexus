@@ -1,0 +1,4 @@
+mcp>=2.3
+psycopg[binary]>=3.2
+python-dotenv>=1.0
+pytest>=9.0
