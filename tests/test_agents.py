@@ -244,3 +244,12 @@ def test_full_graph_findings_route_uses_detectors_not_sql():
                 lambda sql: ([], []), run_findings=lambda: FINDINGS)
     assert [e["agent"] for e in state["log"]] == ["orchestrator", "sql_analyst", "findings",
                                                   "writer", "validator"]
+
+
+def test_findings_fallback_answer_is_readable_arabic_and_validated():
+    out = core.findings_agent({"question": "q", "evidence": []}, lambda: FINDINGS)
+    answer = core.evidence_answer(out["evidence"], "ما المشكلات؟")
+    assert "نتائج المحللين" in answer and "157%" in answer and answer.count("[E1]") == 2
+    state = {"question": "ما المشكلات؟", "evidence": out["evidence"], "answer": answer}
+    assert core.validator(state)["validation"]["ok"] is True
+    assert "AI writer unavailable" in core.evidence_answer(out["evidence"], "What problems?")

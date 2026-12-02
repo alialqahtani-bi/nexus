@@ -207,10 +207,27 @@ def findings_agent(state: dict, run_findings: Callable) -> dict:
                               f"{evidence_id}: {len(rows)} finding(s)", start)]}
 
 
-def evidence_answer(evidence: list) -> str:
+ARABIC = re.compile(r"[\u0600-\u06FF]")
+
+
+def evidence_answer(evidence: list, question: str = "") -> str:
     """Plain answer built from the evidence itself, used when the LLM writer is unavailable."""
     if not evidence:
         return ""
+    arabic = bool(ARABIC.search(question))
+    if len(evidence) == 1 and "details_ar" in evidence[0]["columns"]:
+        # Detector findings: one readable line per problem, in the question's language.
+        e, cols = evidence[0], evidence[0]["columns"]
+        idx = {c: cols.index(c) for c in cols}
+        head = (f"(المساعد اللغوي غير متاح الآن - هذه نتائج المحللين المتحقق منها مباشرة، {e['row_count']} نتيجة)"
+                if arabic else
+                f"(AI writer unavailable - verified analyst findings shown directly, {e['row_count']} finding(s))")
+        lines = [head]
+        for row in e["rows"]:
+            detail = row[idx["details_ar"]] if arabic else row[idx["details_en"]]
+            lines.append(f"{row[idx['finding_no']]}. [{row[idx['priority']]}] {row[idx['problem']]}: "
+                         f"{detail} [{e['id']}]")
+        return "\n".join(lines)
     lines = ["(AI writer unavailable - showing the verified query result directly)"]
     for e in evidence:
         for row in e["rows"][:10]:
@@ -230,7 +247,7 @@ def writer(state: dict, llm) -> dict:
     try:
         answer = llm.generate(prompt, system=WRITER_SYSTEM).text
     except Exception as exc:  # noqa: BLE001
-        answer = evidence_answer(evidence)
+        answer = evidence_answer(evidence, state.get("question", ""))
         detail = f"LLM failed, used evidence fallback: {exc}" if answer else str(exc)
         return {"answer": answer, "writer_fallback": bool(answer),
                 "log": [log_entry("writer", "write", False, detail, start)]}
