@@ -34,9 +34,39 @@ AGENT_RUN_METRICS = [
 ]
 
 
-def build_sql(metrics: list[Metric], table: str = "mart.agent_runs") -> str:
+_SALES = "FROM mart.fact_sales"
+MONEY = 0.005  # half a halala: values are stored with 2 decimals
+
+# Company KPIs. The DAX side uses the measures defined in the Power BI model,
+# so this also checks that the model's measures are correct.
+COMPANY_METRICS = [
+    Metric("Total Revenue", f"(SELECT SUM(revenue) {_SALES})", "[Total Revenue]", MONEY),
+    Metric("Total COGS", f"(SELECT SUM(cogs) {_SALES})", "[Total COGS]", MONEY),
+    Metric("Gross Profit", f"(SELECT SUM(revenue) - SUM(cogs) {_SALES})", "[Gross Profit]", MONEY),
+    Metric("Gross Margin %",
+           f"(SELECT 100 * (SUM(revenue) - SUM(cogs)) / NULLIF(SUM(revenue), 0) {_SALES})",
+           "[Gross Margin %]", 1e-6),
+    Metric("Units Sold", f"(SELECT SUM(units) {_SALES})", "[Units Sold]"),
+    Metric("Sales Rows", f"(SELECT COUNT(*) {_SALES})", "[Sales Rows]"),
+    Metric("Total OpEx", "(SELECT SUM(amount) FROM mart.fact_opex)", "[Total OpEx]", MONEY),
+    Metric("Operating Profit",
+           f"((SELECT SUM(revenue) - SUM(cogs) {_SALES}) - (SELECT SUM(amount) FROM mart.fact_opex))",
+           "[Operating Profit]", MONEY),
+    Metric("Inventory Value (Last Month)",
+           "(SELECT SUM(on_hand_value) FROM mart.fact_inventory "
+           "WHERE month = (SELECT MAX(month) FROM mart.fact_inventory))",
+           "[Inventory Value (Last Month)]", MONEY),
+    Metric("Branches", "(SELECT COUNT(*) FROM mart.dim_branch)", "COUNTROWS(dim_branch)"),
+    Metric("Products", "(SELECT COUNT(*) FROM mart.dim_product)", "COUNTROWS(dim_product)"),
+]
+
+
+def build_sql(metrics: list[Metric], table: str | None = "mart.agent_runs") -> str:
+    """One SELECT with a column per metric. table=None for self-contained
+    scalar sub-queries (used by COMPANY_METRICS, which span several tables)."""
     cols = ",\n    ".join(f'{m.sql} AS "{m.name}"' for m in metrics)
-    return f"SELECT\n    {cols}\nFROM {table}"
+    sql = f"SELECT\n    {cols}"
+    return sql if table is None else f"{sql}\nFROM {table}"
 
 
 def build_dax(metrics: list[Metric]) -> str:

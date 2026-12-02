@@ -1,0 +1,121 @@
+table fact_sales
+	lineageTag: 99dd1736-845f-4a08-856c-e526cf3ee906
+
+	measure 'Total Revenue' = SUM(fact_sales[revenue])
+		formatString: #,0.00
+		lineageTag: edfa3e2f-979a-4178-9a0d-ad2411bef032
+
+	measure 'Total COGS' = SUM(fact_sales[cogs])
+		formatString: #,0.00
+		lineageTag: 49a35a89-17f8-493c-b56e-037fe4b0cd7a
+
+	measure 'Gross Profit' = [Total Revenue] - [Total COGS]
+		formatString: #,0.00
+		lineageTag: b171e0b1-5aa1-4e4f-9a32-c7669cccfcc5
+
+	measure 'Gross Margin %' = DIVIDE([Gross Profit], [Total Revenue]) * 100
+		formatString: 0.00
+		lineageTag: c2039559-a5b2-4f37-9a7c-49de6b190371
+
+	measure 'Units Sold' = SUM(fact_sales[units])
+		formatString: #,0
+		lineageTag: b44290f7-117d-4bb6-b7e6-d86828a7cfff
+
+	measure 'Sales Rows' = COUNTROWS(fact_sales)
+		formatString: #,0
+		lineageTag: b2a07aad-7b2d-401c-a809-322d41805892
+
+	measure 'Operating Profit' = [Gross Profit] - [Total OpEx]
+		formatString: #,0.00
+		lineageTag: d7fa64c9-d6b2-4247-9f2a-d83fd82f09a2
+
+	column sale_id
+		dataType: int64
+		formatString: 0
+		lineageTag: 0a7d7091-c5b1-4282-bb64-f942460693aa
+		summarizeBy: none
+		sourceColumn: sale_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column month
+		dataType: dateTime
+		formatString: yyyy-MM
+		lineageTag: 0e854c53-23e2-4d3e-b217-97f2c1bd38e1
+		summarizeBy: none
+		sourceColumn: month
+
+		annotation SummarizationSetBy = Automatic
+
+	column branch_id
+		dataType: string
+		lineageTag: b0e55d00-64dc-4f0e-98a5-0ffd844cd3b2
+		summarizeBy: none
+		sourceColumn: branch_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_id
+		dataType: string
+		lineageTag: a74f2075-8d9a-4b2f-b6bf-41e13478f7ae
+		summarizeBy: none
+		sourceColumn: product_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column units
+		dataType: int64
+		formatString: 0
+		lineageTag: 126c8d59-e53e-47df-93ba-566e27d29ce6
+		summarizeBy: sum
+		sourceColumn: units
+
+		annotation SummarizationSetBy = Automatic
+
+	column unit_price
+		dataType: decimal
+		formatString: #,0.00
+		lineageTag: c60cda67-b472-4417-b366-42f258df37c2
+		summarizeBy: none
+		sourceColumn: unit_price
+
+		annotation SummarizationSetBy = Automatic
+
+	column revenue
+		dataType: decimal
+		formatString: #,0.00
+		lineageTag: 3d6e0cb3-ceb2-4586-9e75-e69bd898d517
+		summarizeBy: sum
+		sourceColumn: revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column unit_cost
+		dataType: decimal
+		formatString: #,0.00
+		lineageTag: 12a9c1e2-f25d-46a0-80e5-5fc1789994a4
+		summarizeBy: none
+		sourceColumn: unit_cost
+
+		annotation SummarizationSetBy = Automatic
+
+	column cogs
+		dataType: decimal
+		formatString: #,0.00
+		lineageTag: f7c92785-b15e-4527-8536-1da35eec6068
+		summarizeBy: sum
+		sourceColumn: cogs
+
+		annotation SummarizationSetBy = Automatic
+
+	partition fact_sales = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost:5432", "nexus"),
+				    Data = Source{[Schema="mart", Item="fact_sales"]}[Data],
+				    Typed = Table.TransformColumnTypes(Data, {{"sale_id", Int64.Type}, {"month", type date}, {"branch_id", type text}, {"product_id", type text}, {"units", Int64.Type}, {"unit_price", Currency.Type}, {"revenue", Currency.Type}, {"unit_cost", Currency.Type}, {"cogs", Currency.Type}})
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

@@ -3,3 +3,22 @@ relationship 216990ad-e219-4a35-8d1f-2004f07dd132
 	fromColumn: agent_runs.RunDate
 	toColumn: LocalDateTable_e3035738-e729-4a97-9114-31944fa92314.Date
 
+relationship c449d898-7ccc-4488-a2eb-02d4b1d48815
+	fromColumn: fact_sales.branch_id
+	toColumn: dim_branch.branch_id
+
+relationship 5ced0d4f-c98d-4295-ad19-aa52de208345
+	fromColumn: fact_sales.product_id
+	toColumn: dim_product.product_id
+
+relationship 0d7ba9f7-155c-43f7-8f1b-aa94b4468c42
+	fromColumn: fact_inventory.branch_id
+	toColumn: dim_branch.branch_id
+
+relationship ec5d5264-9a6c-4972-8319-d54250808648
+	fromColumn: fact_inventory.product_id
+	toColumn: dim_product.product_id
+
+relationship 28ddfc96-9a36-4990-9616-bfce1e5ff44a
+	fromColumn: fact_opex.branch_id
+	toColumn: dim_branch.branch_id

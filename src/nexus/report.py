@@ -61,6 +61,18 @@ def _id(value) -> str:
         return str(value)
 
 
+def _months(value) -> str:
+    """Arabic count of months: شهر واحد، شهرين، 3 أشهر، 11 شهرًا."""
+    n = int(round(_num(value)))
+    if n == 1:
+        return "شهر واحد"
+    if n == 2:
+        return "شهرين"
+    if 3 <= n <= 10:
+        return f"{n} أشهر"
+    return f"{n} شهرًا"
+
+
 def _pct(value) -> str:
     return f"{_num(value) * 100:.0f}%"
 
@@ -84,7 +96,7 @@ def arabic_summary(f: dict) -> str:
                     f"{_num(m['on_hand']):,.0f} وحدة بقيمة {_num(m['stock_value']):,.2f} ريال")
         if kind == "stockout":
             return (f"المنتج {m['product_id']} من الأكثر مبيعًا نفد من الفرع {m['branch_id']} لمدة "
-                    f"{_num(m['months_out']):.0f} شهر، ومبيعاته المعتادة {_num(m['normal_monthly_units']):,.2f} وحدة شهريًا")
+                    f"{_months(m['months_out'])}، ومبيعاته المعتادة {_num(m['normal_monthly_units']):,.2f} وحدة شهريًا")
         if kind == "price_anomaly":
             return (f"عملية البيع {_id(m['sale_id'])}: المنتج {m['product_id']} في الفرع {m['branch_id']} بيع بسعر "
                     f"{_num(m['unit_price']):,.2f} ريال، أي {_num(m['price_ratio']):.2f} ضعف سعر القائمة "

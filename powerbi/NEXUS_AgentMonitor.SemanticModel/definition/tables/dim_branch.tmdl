@@ -1,0 +1,38 @@
+table dim_branch
+	lineageTag: 4fb54369-685a-476c-8bc5-c9696bbb857b
+
+	column branch_id
+		dataType: string
+		lineageTag: a69076c9-150c-40ce-a51e-70858e1efe21
+		summarizeBy: none
+		sourceColumn: branch_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column city
+		dataType: string
+		lineageTag: 703613bb-a852-4623-b00f-ca423648d8a2
+		summarizeBy: none
+		sourceColumn: city
+
+		annotation SummarizationSetBy = Automatic
+
+	column region
+		dataType: string
+		lineageTag: 1859338e-9db2-49a2-a82e-f595cb89500d
+		summarizeBy: none
+		sourceColumn: region
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_branch = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost:5432", "nexus"),
+				    Data = Source{[Schema="mart", Item="dim_branch"]}[Data],
+				    Typed = Table.TransformColumnTypes(Data, {{"branch_id", type text}, {"city", type text}, {"region", type text}})
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

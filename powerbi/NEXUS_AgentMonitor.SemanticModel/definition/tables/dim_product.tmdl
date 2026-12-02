@@ -1,0 +1,55 @@
+table dim_product
+	lineageTag: d72e1885-4474-4330-bf22-222f900e5e6b
+
+	column product_id
+		dataType: string
+		lineageTag: 60961b93-2c88-47a8-bc87-b2b6a49b4f11
+		summarizeBy: none
+		sourceColumn: product_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_name
+		dataType: string
+		lineageTag: 4a9d2e85-6598-4a4d-ac26-94f471385ff7
+		summarizeBy: none
+		sourceColumn: product_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column category
+		dataType: string
+		lineageTag: b8ae9782-5b2c-473e-a64f-5e20544c4755
+		summarizeBy: none
+		sourceColumn: category
+
+		annotation SummarizationSetBy = Automatic
+
+	column supplier_id
+		dataType: string
+		lineageTag: 0bf513df-7695-4b44-8d8f-8fdb6b6c5a4b
+		summarizeBy: none
+		sourceColumn: supplier_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column list_price
+		dataType: decimal
+		formatString: #,0.00
+		lineageTag: bacdb6ca-2a39-4c83-8fbe-1c404376901f
+		summarizeBy: none
+		sourceColumn: list_price
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_product = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost:5432", "nexus"),
+				    Data = Source{[Schema="mart", Item="dim_product"]}[Data],
+				    Typed = Table.TransformColumnTypes(Data, {{"product_id", type text}, {"product_name", type text}, {"category", type text}, {"supplier_id", type text}, {"list_price", Currency.Type}})
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

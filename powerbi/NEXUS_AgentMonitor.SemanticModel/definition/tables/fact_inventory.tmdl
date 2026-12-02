@@ -1,0 +1,63 @@
+table fact_inventory
+	lineageTag: 9f00ac5b-ba97-407e-b569-0c2984b91153
+
+	measure 'Inventory Value (Last Month)' =
+			VAR LastMonth = MAX(fact_inventory[month])
+			RETURN CALCULATE(SUM(fact_inventory[on_hand_value]), fact_inventory[month] = LastMonth)
+		formatString: #,0.00
+		lineageTag: 3f87e831-1da4-46a0-b731-b741b6d4377d
+
+	column month
+		dataType: dateTime
+		formatString: yyyy-MM
+		lineageTag: 45657439-4c06-4e61-86d5-6a3c474203bc
+		summarizeBy: none
+		sourceColumn: month
+
+		annotation SummarizationSetBy = Automatic
+
+	column branch_id
+		dataType: string
+		lineageTag: 600585a8-11f9-445e-8bcd-2387e8cae094
+		summarizeBy: none
+		sourceColumn: branch_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_id
+		dataType: string
+		lineageTag: 17df4256-fa14-4334-8b1c-1fa5e718b7f8
+		summarizeBy: none
+		sourceColumn: product_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column on_hand_units
+		dataType: int64
+		formatString: 0
+		lineageTag: cea8cdab-a824-44ff-8f46-d8927397e88c
+		summarizeBy: sum
+		sourceColumn: on_hand_units
+
+		annotation SummarizationSetBy = Automatic
+
+	column on_hand_value
+		dataType: decimal
+		formatString: #,0.00
+		lineageTag: 5c7710bc-6bdc-47ab-a14d-c14a29318ec1
+		summarizeBy: sum
+		sourceColumn: on_hand_value
+
+		annotation SummarizationSetBy = Automatic
+
+	partition fact_inventory = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost:5432", "nexus"),
+				    Data = Source{[Schema="mart", Item="fact_inventory"]}[Data],
+				    Typed = Table.TransformColumnTypes(Data, {{"month", type date}, {"branch_id", type text}, {"product_id", type text}, {"on_hand_units", Int64.Type}, {"on_hand_value", Currency.Type}})
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

@@ -1,0 +1,52 @@
+table fact_opex
+	lineageTag: d7eb09f9-1f6b-4a11-bb67-a64486bb8cba
+
+	measure 'Total OpEx' = SUM(fact_opex[amount])
+		formatString: #,0.00
+		lineageTag: 52f48caa-dbd2-4d27-8fb1-d653c007e55a
+
+	column month
+		dataType: dateTime
+		formatString: yyyy-MM
+		lineageTag: c83a54a5-2a9b-4d51-8bd3-0c82816d158e
+		summarizeBy: none
+		sourceColumn: month
+
+		annotation SummarizationSetBy = Automatic
+
+	column branch_id
+		dataType: string
+		lineageTag: 0d8808cb-2259-4554-a04f-dda1f595b382
+		summarizeBy: none
+		sourceColumn: branch_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column expense_type
+		dataType: string
+		lineageTag: e2ad2a4c-159a-4f2e-bc43-b27f1e3b0fa8
+		summarizeBy: none
+		sourceColumn: expense_type
+
+		annotation SummarizationSetBy = Automatic
+
+	column amount
+		dataType: decimal
+		formatString: #,0.00
+		lineageTag: 02bcfea3-0150-4a9c-a80d-0d8264211cb5
+		summarizeBy: sum
+		sourceColumn: amount
+
+		annotation SummarizationSetBy = Automatic
+
+	partition fact_opex = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost:5432", "nexus"),
+				    Data = Source{[Schema="mart", Item="fact_opex"]}[Data],
+				    Typed = Table.TransformColumnTypes(Data, {{"month", type date}, {"branch_id", type text}, {"expense_type", type text}, {"amount", Currency.Type}})
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

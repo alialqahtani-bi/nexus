@@ -35,3 +35,11 @@ def test_arabic_summary_uses_query_values_and_falls_back():
     text = arabic_summary(rent)
     assert "الإيجار" in text and "B05" in text and "157%" in text and "101%" in text
     assert arabic_summary({"type": "cost_spike", "summary": "EN", "metrics": {}}) == "EN"
+
+
+def test_months_arabic_count():
+    from nexus.report import _months
+    assert _months(1) == "شهر واحد"
+    assert _months(2.0) == "شهرين"
+    assert _months(5) == "5 أشهر"
+    assert _months(12) == "12 شهرًا"
