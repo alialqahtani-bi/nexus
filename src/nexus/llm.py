@@ -51,9 +51,10 @@ def _status_of(exc: Exception) -> int | None:
 
 
 class LLM:
-    def __init__(self, models: list[str], client=None, max_rounds: int = 3,
+    def __init__(self, models: list[str], client=None, max_rounds: int = 2,
                  base_delay: float = 2.0, sleep: Callable[[float], None] = time.sleep,
-                 timeout_s: float = 25.0):
+                 timeout_s: float = 25.0, budget_s: float | None = None,
+                 clock: Callable[[], float] = time.monotonic):
         if not models:
             raise ValueError("at least one model is required")
         self.models = models
@@ -65,6 +66,10 @@ class LLM:
             client = genai.Client(http_options={"timeout": int(timeout_s * 1000)})
         self._client = client
         self.log: list[LLMCall] = []
+        # Total time this LLM object may spend across all calls (e.g. one question).
+        self.budget_s = budget_s
+        self._clock = clock
+        self._started: float | None = None
 
     @classmethod
     def from_env(cls, **kwargs) -> "LLM":
@@ -79,10 +84,14 @@ class LLM:
         calls: list[LLMCall] = []
         last_error = "no attempt made"
         available = list(self.models)
+        if self._started is None:
+            self._started = self._clock()
         for round_no in range(1, self.max_rounds + 1):
             if round_no > 1:
                 self._sleep(self.base_delay * 2 ** (round_no - 2))
             for model in list(available):
+                if self.budget_s is not None and self._clock() - self._started >= self.budget_s:
+                    raise LLMError(f"time budget of {self.budget_s:.0f}s used up; last error: {last_error}")
                 start = time.perf_counter()
                 try:
                     response = self._client.models.generate_content(

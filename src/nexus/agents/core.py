@@ -1,7 +1,8 @@
 """NEXUS agents - the work each agent does, independent of the graph library.
 
 Agents:
-  orchestrator  (deterministic)  checks the question is usable (not empty, not too long)
+  orchestrator  (deterministic)  checks the question is usable (not empty, not too long) and sends
+                                 obvious "what problems do we have?" questions straight to findings
   sql_analyst   (LLM + guard)    decides if company data can answer it; if yes writes one SELECT,
                                  which the SQL guard must approve (one LLM call does both)
   executor      (deterministic)  runs the approved SQL with the read-only role; result = evidence
@@ -20,11 +21,19 @@ import time
 from typing import Any, Callable
 
 from nexus.catalog import MART_CATALOG
+from nexus.llm import LLMError
 
 MAX_SQL_ATTEMPTS = 3
 MAX_EVIDENCE_ROWS = 50
 
 MAX_QUESTION_CHARS = 500
+
+# General "what is wrong?" questions (Arabic and English). These go straight to the
+# detector findings with no LLM routing call. Questions about one metric do not match.
+PROBLEM_QUESTION = re.compile(
+    r"(مشكل|مشاكل|مخاطر|تنبيه|تنبيهات|شذوذ|ما الخطأ|وش الغلط|يحتاج انتباه|تحتاج انتباه"
+    r"|\bproblems?\b|\bissues?\b|\brisks?\b|\banomal|\balerts?\b|what.{0,20}wrong"
+    r"|needs? attention)", re.IGNORECASE)
 
 SQL_SYSTEM = """You are a PostgreSQL analyst for a retail analytics system.
 If the question cannot be answered from the company data described below, reply with JSON only:
@@ -110,10 +119,12 @@ def orchestrator(state: dict, llm=None) -> dict:
         route, reason = "reject", "empty question"
     elif len(question) > MAX_QUESTION_CHARS:
         route, reason = "reject", f"question longer than {MAX_QUESTION_CHARS} characters"
+    elif PROBLEM_QUESTION.search(question):
+        route, reason = "findings", "general problems question: analyst detectors answer it"
     else:
         route, reason = "sql", "passed to SQL analyst"
     return {"route": route, "route_reason": reason,
-            "log": [log_entry("orchestrator", "route", route == "sql", f"{route}: {reason}", start)]}
+            "log": [log_entry("orchestrator", "route", route != "reject", f"{route}: {reason}", start)]}
 
 
 def sql_analyst(state: dict, llm, guard: Callable) -> dict:
@@ -133,6 +144,11 @@ def sql_analyst(state: dict, llm, guard: Callable) -> dict:
             return {"sql_attempts": attempts, "route": "reject", "route_reason": reason,
                     "log": [log_entry("sql_analyst", "route", False, f"reject: {reason}", start)]}
         sql = str(reply.get("sql", "")).strip()
+    except LLMError as exc:
+        # Every model is down or the time budget is used up: retrying cannot help.
+        return {"sql_attempts": MAX_SQL_ATTEMPTS, "sql": "", "safe_sql": "",
+                "sql_error": f"LLM unavailable: {exc}",
+                "log": [log_entry("sql_analyst", "write_sql", False, f"LLM unavailable: {exc}", start)]}
     except Exception as exc:  # noqa: BLE001
         return {"sql_attempts": attempts, "sql": "", "safe_sql": "", "sql_error": f"bad reply: {exc}",
                 "log": [log_entry("sql_analyst", "write_sql", False, f"bad reply: {exc}", start)]}

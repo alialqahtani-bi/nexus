@@ -42,7 +42,8 @@ def main():
         print('Usage: .\\nexus.ps1 ask "your question"')
         return 2
     question = sys.argv[1].strip()
-    llm = LLM.from_env()
+    # One question may spend at most NEXUS_ASK_BUDGET_S seconds on the LLM (default 90).
+    llm = LLM.from_env(budget_s=float(os.environ.get("NEXUS_ASK_BUDGET_S", "90")))
     start = time.perf_counter()
     state = ask(question, llm, validate, run_select)
     seconds = time.perf_counter() - start

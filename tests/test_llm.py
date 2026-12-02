@@ -80,7 +80,7 @@ def test_all_models_fail():
     llm, sleeps = make({"main": [503, 503, 503], "backup": [429, 429, 429]})
     with pytest.raises(LLMError, match="all models failed"):
         llm.generate("hi")
-    assert len(llm.log) == 6 and sleeps == [2.0, 4.0]
+    assert len(llm.log) == 4 and sleeps == [2.0]  # 2 rounds by default
 
 
 def test_all_models_missing_stops_without_waiting():
@@ -108,3 +108,12 @@ def test_from_env_reads_timeout(monkeypatch):
 
     Spy.from_env(client=FakeClient({}))
     assert captured["timeout_s"] == 15.0
+
+
+def test_time_budget_stops_new_attempts():
+    now = [0.0]
+    llm = LLM(["main", "backup"], client=FakeClient({"main": [503, 503], "backup": [503, 503]}),
+              sleep=lambda s: now.__setitem__(0, now[0] + s), budget_s=1.0, clock=lambda: now[0])
+    with pytest.raises(LLMError, match="time budget"):
+        llm.generate("hi")
+    assert len(llm.log) == 2  # round 1 ran, the 2 s backoff used up the 1 s budget

@@ -1,6 +1,7 @@
 """NEXUS agent workflow built with LangGraph.
 
     START -> orchestrator --reject (empty/too long)--> END
+                  |     \--findings (obvious "what problems?" wording, no LLM call)--> findings
                   |
                   v
              sql_analyst --reject (not a data question)--> END
@@ -61,7 +62,7 @@ def build_graph(llm, guard: Callable, run_select: Callable, run_findings: Callab
 
     g.add_edge(START, "orchestrator")
     g.add_conditional_edges("orchestrator", lambda s: s.get("route", "reject"),
-                            {"sql": "sql_analyst", "reject": END})
+                            {"sql": "sql_analyst", "findings": "findings", "reject": END})
     g.add_conditional_edges("sql_analyst",
                             lambda s: s.get("route") if s.get("route") in ("reject", "findings") else "run",
                             {"run": "executor", "reject": END, "findings": "findings"})

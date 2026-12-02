@@ -55,6 +55,24 @@ def test_orchestrator_is_deterministic_and_rejects_empty_or_huge_questions():
     assert out["route"] == "reject" and out["log"][0]["ok"] is False
 
 
+def test_orchestrator_sends_problem_questions_to_findings_without_llm():
+    for q in ["ما المشكلات الحالية في الشركة؟", "وش المشاكل؟", "What problems do we have?",
+              "Any anomalies or risks this month?"]:
+        assert core.orchestrator({"question": q})["route"] == "findings", q
+    for q in ["ما أعلى فرع إيرادًا؟", "Revenue of Riyadh in March", "Top 5 products by units"]:
+        assert core.orchestrator({"question": q})["route"] == "sql", q
+
+
+def test_sql_analyst_does_not_retry_when_llm_is_down():
+    from nexus.llm import LLMError
+
+    class DownLLM:
+        def generate(self, prompt, system=None):
+            raise LLMError("all models failed")
+    out = core.sql_analyst({"question": "Top branch?"}, DownLLM(), allow_all)
+    assert out["sql_attempts"] == core.MAX_SQL_ATTEMPTS and "LLM unavailable" in out["sql_error"]
+
+
 def test_sql_analyst_can_reject_non_data_question():
     out = core.sql_analyst({"question": "Write a poem"},
                            ScriptedLLM(['{"route": "reject", "reason": "not data"}']), allow_all)
@@ -211,11 +229,18 @@ def test_full_graph_findings_route_uses_detectors_not_sql():
     pytest.importorskip("langgraph")
     from nexus.agents.graph import ask
 
-    llm = ScriptedLLM(['{"route": "findings", "reason": "general"}',
-                       "أهم مشكلة: مبيعات B07 نزلت إلى 63% [E1]."])
+    # Keyword route: no LLM routing call at all, only the writer.
+    llm = ScriptedLLM(["أهم مشكلة: مبيعات B07 نزلت إلى 63% [E1]."])
     sql_calls = []
     state = ask("ما المشكلات الحالية؟", llm, allow_all,
                 lambda sql: sql_calls.append(sql) or ([], []), run_findings=lambda: FINDINGS)
-    assert state["validation"]["ok"] is True and sql_calls == []
+    assert state["validation"]["ok"] is True and sql_calls == [] and len(llm.prompts) == 1
+    assert [e["agent"] for e in state["log"]] == ["orchestrator", "findings", "writer", "validator"]
+
+    # Wording the keywords miss: the SQL analyst routes it to findings.
+    llm = ScriptedLLM(['{"route": "findings", "reason": "general"}',
+                       "مبيعات B07 عند 63% [E1]."])
+    state = ask("How is the business doing overall?", llm, allow_all,
+                lambda sql: ([], []), run_findings=lambda: FINDINGS)
     assert [e["agent"] for e in state["log"]] == ["orchestrator", "sql_analyst", "findings",
                                                   "writer", "validator"]
