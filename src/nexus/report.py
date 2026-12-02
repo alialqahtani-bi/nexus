@@ -45,6 +45,59 @@ ACTIONS = {
 }
 
 
+EXPENSES_AR = {"Rent": "الإيجار", "Salaries": "الرواتب", "Utilities": "الخدمات", "Marketing": "التسويق"}
+
+
+def _num(value) -> float:
+    return float(value)
+
+
+def _id(value) -> str:
+    """Show ids without a decimal part (metrics may store 19920 as 19920.0)."""
+    try:
+        number = float(value)
+        return str(int(number)) if number.is_integer() else str(value)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _pct(value) -> str:
+    return f"{_num(value) * 100:.0f}%"
+
+
+def arabic_summary(f: dict) -> str:
+    """Arabic sentence for one finding, built from its query values. Falls back to the English summary."""
+    m, kind = f.get("metrics") or {}, f["type"]
+    try:
+        if kind == "sales_decline":
+            return (f"مبيعات الفرع {m['branch_id']} (بالوحدات) نزلت إلى {_pct(m['ratio'])} من مستواها الأساسي، "
+                    f"بينما الفرع المتوسط عند {_pct(m['peer_median'])}")
+        if kind == "cost_spike":
+            item = EXPENSES_AR.get(str(m["expense_type"]), m["expense_type"])
+            return (f"{item} في الفرع {m['branch_id']} وصل إلى {_pct(m['ratio'])} من مستواه الأساسي، "
+                    f"بينما بقية الفروع عند {_pct(m['peer_median'])}")
+        if kind == "supplier_cost_increase":
+            return (f"هامش الربح الإجمالي لمنتجات المورّد {m['supplier_id']} انخفض من "
+                    f"{_num(m['base_margin']) * 100:.1f}% إلى {_num(m['recent_margin']) * 100:.1f}%")
+        if kind == "dead_stock":
+            return (f"المنتج {m['product_id']}: لا مبيعات منذ 3 أشهر أو أكثر، وفي المخزون "
+                    f"{_num(m['on_hand']):,.0f} وحدة بقيمة {_num(m['stock_value']):,.2f} ريال")
+        if kind == "stockout":
+            return (f"المنتج {m['product_id']} من الأكثر مبيعًا نفد من الفرع {m['branch_id']} لمدة "
+                    f"{_num(m['months_out']):.0f} شهر، ومبيعاته المعتادة {_num(m['normal_monthly_units']):,.2f} وحدة شهريًا")
+        if kind == "price_anomaly":
+            return (f"عملية البيع {_id(m['sale_id'])}: المنتج {m['product_id']} في الفرع {m['branch_id']} بيع بسعر "
+                    f"{_num(m['unit_price']):,.2f} ريال، أي {_num(m['price_ratio']):.2f} ضعف سعر القائمة "
+                    f"({_num(m['list_price']):,.2f} ريال)")
+        if kind == "duplicate_rows":
+            return (f"عملية البيع {_id(m['duplicate_sale_id'])} مكررة من العملية {_id(m['first_sale_id'])} "
+                    f"(الفرع {m['branch_id']}، المنتج {m['product_id']})، وتضيف إيرادًا غير حقيقي قدره "
+                    f"{_num(m['extra_revenue']):,.2f} ريال")
+    except (KeyError, TypeError, ValueError):
+        pass
+    return f["summary"]
+
+
 def _fmt(value) -> str:
     try:
         number = float(value)
@@ -95,7 +148,7 @@ pre{{background:#f9fafb;border:1px solid #e5e7eb;padding:8px;overflow-x:auto;dir
     for g in groups:
         p = PRIORITY.get(g["type"], 3)
         since = min((i["since"] or "") for i in g["items"]) or "-"
-        detail = e(g["items"][0]["summary"]) + (f" (+{len(g['items']) - 1} أخرى)" if len(g["items"]) > 1 else "")
+        detail = e(arabic_summary(g["items"][0])) + (f" (+{len(g['items']) - 1} أخرى)" if len(g["items"]) > 1 else "")
         parts.append(f'<tr><td>{g["id"]}</td><td>{e(TITLES.get(g["type"], g["type"]))}</td>'
                      f'<td class="p{p}">{PRIORITY_LABEL[p]}</td><td>{e(since)}</td><td>{detail}</td></tr>')
     parts.append("</table><h2>التوصيات</h2><table><tr><th>التوصية</th><th>مبنية على</th></tr>")
@@ -105,7 +158,7 @@ pre{{background:#f9fafb;border:1px solid #e5e7eb;padding:8px;overflow-x:auto;dir
     for g in groups:
         parts.append(f"<h3>{g['id']} - {e(TITLES.get(g['type'], g['type']))}</h3><ul>")
         for item in g["items"]:
-            parts.append(f"<li>منذ {e(item['since'] or '-')}: {e(item['summary'])}</li>")
+            parts.append(f"<li>منذ {e(item['since'] or '-')}: {e(arabic_summary(item))}</li>")
         parts.append(f"</ul><div class='muted'>الاستعلام الذي أنتج هذه النتيجة (قراءة فقط):</div>"
                      f"<pre>{e(g['items'][0]['sql'])}</pre>")
     parts.append(f"""<h2>كيف نضمن صحة الأرقام</h2>

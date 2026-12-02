@@ -26,3 +26,12 @@ def test_report_contains_kpis_findings_recommendations_and_escapes_html():
 def test_report_with_no_findings():
     page = build_report(KPI, [])
     assert "0 مشكلة" in page
+
+
+def test_arabic_summary_uses_query_values_and_falls_back():
+    from nexus.report import arabic_summary
+    rent = {"type": "cost_spike", "summary": "EN", "metrics": {
+        "branch_id": "B05", "expense_type": "Rent", "ratio": 1.5664, "peer_median": 1.0092}}
+    text = arabic_summary(rent)
+    assert "الإيجار" in text and "B05" in text and "157%" in text and "101%" in text
+    assert arabic_summary({"type": "cost_spike", "summary": "EN", "metrics": {}}) == "EN"
