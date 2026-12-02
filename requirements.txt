@@ -3,3 +3,4 @@ psycopg[binary]>=3.2
 python-dotenv>=1.0
 pytest>=9.0
 sqlglot>=30,<31
+google-genai>=1.0
