@@ -1,0 +1,36 @@
+"""Unit tests for the metrics registry and SQL/DAX reconciliation."""
+from nexus.metrics import AGENT_RUN_METRICS, Metric, build_dax, build_sql, reconcile
+
+M = [Metric("A", "COUNT(*)", "COUNTROWS(t)"), Metric("B", "AVG(x)", "AVERAGE(t[x])", 1e-6)]
+
+
+def test_build_sql_has_every_metric():
+    sql = build_sql(M)
+    assert sql.startswith("SELECT")
+    assert 'COUNT(*) AS "A"' in sql and 'AVG(x) AS "B"' in sql
+    assert sql.endswith("FROM mart.agent_runs")
+
+
+def test_build_dax_has_every_metric():
+    assert build_dax(M) == 'EVALUATE ROW("A", COUNTROWS(t), "B", AVERAGE(t[x]))'
+
+
+def test_reconcile_all_match():
+    checks = reconcile(M, {"A": 12, "B": 18.5}, {"A": 12, "B": 18.5000001})
+    assert all(c.ok for c in checks)
+
+
+def test_reconcile_detects_mismatch():
+    checks = reconcile(M, {"A": 12, "B": 18.5}, {"A": 11, "B": 18.5})
+    assert [c.ok for c in checks] == [False, True]
+    assert "diff=1" in checks[0].note
+
+
+def test_reconcile_missing_value_fails():
+    checks = reconcile(M, {"A": 12}, {"A": 12, "B": 1})
+    assert checks[1].ok is False
+
+
+def test_registry_names_are_unique():
+    names = [m.name for m in AGENT_RUN_METRICS]
+    assert len(names) == len(set(names))
