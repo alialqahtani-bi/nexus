@@ -8,6 +8,7 @@ NEXUS command runner. Use it from the NEXUS folder in PowerShell:
     .\nexus.ps1 ask "question" # ask the agents a business question (needs database + Gemini key)
     .\nexus.ps1 detect         # run the analyst detectors and score them (needs database only)
     .\nexus.ps1 report         # build the Arabic executive report in reports\ (needs database only)
+    .\nexus.ps1 web            # local web interface at http://127.0.0.1:8765 (Ctrl+C to stop)
     .\nexus.ps1 pbi-login      # copy the read-only DB password for the Power BI login dialog
     .\nexus.ps1 reconcile      # SQL vs DAX on every KPI (Power BI must be open with the model refreshed)
     .\nexus.ps1 live           # live checks: LLM, SQL vs DAX reconciliation (Power BI must be open)
@@ -62,6 +63,10 @@ try {
         "report" {
             Need-Venv
             & $Py (Join-Path $Root "scripts\report.py")
+        }
+        "web" {
+            Need-Venv
+            & $Py (Join-Path $Root "scripts\web.py")
         }
         "pbi-login" {
             Need-Venv

@@ -229,17 +229,17 @@ def test_full_graph_findings_route_uses_detectors_not_sql():
     pytest.importorskip("langgraph")
     from nexus.agents.graph import ask
 
-    # Keyword route: no LLM routing call at all, only the writer.
-    llm = ScriptedLLM(["أهم مشكلة: مبيعات B07 نزلت إلى 63% [E1]."])
+    # Keyword route: no LLM call at all - findings are listed directly.
+    llm = ScriptedLLM([])
     sql_calls = []
     state = ask("ما المشكلات الحالية؟", llm, allow_all,
                 lambda sql: sql_calls.append(sql) or ([], []), run_findings=lambda: FINDINGS)
-    assert state["validation"]["ok"] is True and sql_calls == [] and len(llm.prompts) == 1
+    assert state["validation"]["ok"] is True and sql_calls == [] and llm.prompts == []
+    assert "157%" in state["answer"]
     assert [e["agent"] for e in state["log"]] == ["orchestrator", "findings", "writer", "validator"]
 
     # Wording the keywords miss: the SQL analyst routes it to findings.
-    llm = ScriptedLLM(['{"route": "findings", "reason": "general"}',
-                       "مبيعات B07 عند 63% [E1]."])
+    llm = ScriptedLLM(['{"route": "findings", "reason": "general"}'])
     state = ask("How is the business doing overall?", llm, allow_all,
                 lambda sql: ([], []), run_findings=lambda: FINDINGS)
     assert [e["agent"] for e in state["log"]] == ["orchestrator", "sql_analyst", "findings",
@@ -253,3 +253,10 @@ def test_findings_fallback_answer_is_readable_arabic_and_validated():
     state = {"question": "ما المشكلات؟", "evidence": out["evidence"], "answer": answer}
     assert core.validator(state)["validation"]["ok"] is True
     assert "AI writer unavailable" in core.evidence_answer(out["evidence"], "What problems?")
+
+
+def test_writer_lists_findings_without_llm():
+    out = core.findings_agent({"question": "q", "evidence": []}, lambda: FINDINGS)
+    state = {"question": "What problems?", "route": "findings", "evidence": out["evidence"]}
+    w = core.writer(state, ScriptedLLM([]))
+    assert w["answer"].startswith("Verified analyst findings") and w["log"][0]["ok"] is True

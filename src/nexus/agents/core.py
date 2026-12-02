@@ -210,7 +210,7 @@ def findings_agent(state: dict, run_findings: Callable) -> dict:
 ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 
-def evidence_answer(evidence: list, question: str = "") -> str:
+def evidence_answer(evidence: list, question: str = "", llm_down: bool = True) -> str:
     """Plain answer built from the evidence itself, used when the LLM writer is unavailable."""
     if not evidence:
         return ""
@@ -219,9 +219,14 @@ def evidence_answer(evidence: list, question: str = "") -> str:
         # Detector findings: one readable line per problem, in the question's language.
         e, cols = evidence[0], evidence[0]["columns"]
         idx = {c: cols.index(c) for c in cols}
-        head = (f"(المساعد اللغوي غير متاح الآن - هذه نتائج المحللين المتحقق منها مباشرة، {e['row_count']} نتيجة)"
-                if arabic else
-                f"(AI writer unavailable - verified analyst findings shown directly, {e['row_count']} finding(s))")
+        if llm_down:
+            head = (f"(المساعد اللغوي غير متاح الآن - هذه نتائج المحللين المتحقق منها مباشرة، {e['row_count']} نتيجة)"
+                    if arabic else
+                    f"(AI writer unavailable - verified analyst findings shown directly, {e['row_count']} finding(s))")
+        else:
+            head = (f"نتائج المحللين المتحقق منها، {e['row_count']} نتيجة مرتبة حسب الأولوية:"
+                    if arabic else
+                    f"Verified analyst findings, {e['row_count']} finding(s) by priority:")
         lines = [head]
         for row in e["rows"]:
             detail = row[idx["details_ar"]] if arabic else row[idx["details_en"]]
@@ -241,6 +246,12 @@ def evidence_answer(evidence: list, question: str = "") -> str:
 def writer(state: dict, llm) -> dict:
     start = time.perf_counter()
     evidence = state.get("evidence", [])
+    if state.get("route") == "findings" and evidence:
+        # The detector findings are already a complete, verified answer: list them
+        # directly (about 2 s in total) instead of waiting for the LLM to rephrase them.
+        answer = evidence_answer(evidence, state.get("question", ""), llm_down=False)
+        return {"answer": answer,
+                "log": [log_entry("writer", "list_findings", True, "deterministic list, no LLM", start)]}
     blocks = [f"[{e['id']}] columns: {e['columns']}\nrows: {json.dumps(e['rows'], ensure_ascii=False)}"
               for e in evidence]
     prompt = f"Question: {state['question']}\n\nEvidence:\n" + ("\n\n".join(blocks) or "(none)")
