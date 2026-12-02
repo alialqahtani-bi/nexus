@@ -1,8 +1,9 @@
 """NEXUS agents - the work each agent does, independent of the graph library.
 
 Agents:
-  orchestrator  (LLM)            decides whether the question can be answered from company data
-  sql_analyst   (LLM + guard)    writes one SELECT; the SQL guard must approve it
+  orchestrator  (deterministic)  checks the question is usable (not empty, not too long)
+  sql_analyst   (LLM + guard)    decides if company data can answer it; if yes writes one SELECT,
+                                 which the SQL guard must approve (one LLM call does both)
   executor      (deterministic)  runs the approved SQL with the read-only role; result = evidence
   writer        (LLM)            writes the answer from the evidence only, citing [E1], [E2] ...
   validator     (deterministic)  every number in the answer must exist in the evidence
@@ -21,16 +22,16 @@ from nexus.catalog import MART_CATALOG
 MAX_SQL_ATTEMPTS = 3
 MAX_EVIDENCE_ROWS = 50
 
-ORCHESTRATOR_SYSTEM = """You route questions for a retail analytics system.
-Answer "sql" if the question can be answered from the company data described below,
-otherwise "reject". Reply with JSON only: {"route": "sql" | "reject", "reason": "<short>"}.
-""" + MART_CATALOG
+MAX_QUESTION_CHARS = 500
 
-SQL_SYSTEM = """You are a PostgreSQL analyst. Write ONE read-only SELECT query that answers the question.
+SQL_SYSTEM = """You are a PostgreSQL analyst for a retail analytics system.
+If the question cannot be answered from the company data described below, reply with JSON only:
+{"route": "reject", "reason": "<short>"}.
+Otherwise write ONE read-only SELECT query that answers the question.
 Rules: only tables in schema mart, always schema-qualified (mart.fact_sales); no INSERT/UPDATE/DELETE/DDL;
 aggregate in SQL; ROUND money and ratios to 2 decimals; compute every number the answer needs
 (totals, differences, percentages) inside the query; return at most 50 rows.
-Reply with JSON only: {"sql": "<query>", "explanation": "<one sentence>"}.
+Reply with JSON only: {"route": "sql", "sql": "<query>", "explanation": "<one sentence>"}.
 """ + MART_CATALOG
 
 WRITER_SYSTEM = """You write short answers for business managers.
@@ -95,14 +96,17 @@ def number_supported(value: float, allowed: list[float]) -> bool:
 
 
 # ------------------------------------------------------------------ agents
-def orchestrator(state: dict, llm) -> dict:
+def orchestrator(state: dict, llm=None) -> dict:
+    """Cheap entry check, no LLM call. The data/not-data decision is made by the
+    SQL analyst in the same call that writes the query (saves one LLM round trip)."""
     start = time.perf_counter()
-    try:
-        reply = parse_json(llm.generate(state["question"], system=ORCHESTRATOR_SYSTEM).text)
-        route = "sql" if reply.get("route") == "sql" else "reject"
-        reason = str(reply.get("reason", ""))
-    except Exception as exc:  # noqa: BLE001
-        route, reason = "reject", f"orchestrator error: {exc}"
+    question = (state.get("question") or "").strip()
+    if not question:
+        route, reason = "reject", "empty question"
+    elif len(question) > MAX_QUESTION_CHARS:
+        route, reason = "reject", f"question longer than {MAX_QUESTION_CHARS} characters"
+    else:
+        route, reason = "sql", "passed to SQL analyst"
     return {"route": route, "route_reason": reason,
             "log": [log_entry("orchestrator", "route", route == "sql", f"{route}: {reason}", start)]}
 
@@ -115,6 +119,10 @@ def sql_analyst(state: dict, llm, guard: Callable) -> dict:
         prompt += f"\n\nYour previous query failed: {state['sql_error']}\nWrite a corrected query."
     try:
         reply = parse_json(llm.generate(prompt, system=SQL_SYSTEM).text)
+        if reply.get("route") == "reject" and not reply.get("sql"):
+            reason = str(reply.get("reason", "not answerable from company data"))
+            return {"sql_attempts": attempts, "route": "reject", "route_reason": reason,
+                    "log": [log_entry("sql_analyst", "route", False, f"reject: {reason}", start)]}
         sql = str(reply.get("sql", "")).strip()
     except Exception as exc:  # noqa: BLE001
         return {"sql_attempts": attempts, "sql": "", "safe_sql": "", "sql_error": f"bad reply: {exc}",

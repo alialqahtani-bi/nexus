@@ -68,6 +68,10 @@ def main():
         print(f"  {'OK ' if item['ok'] else 'ERR'} {item['agent']:<12} {item['action']:<10} "
               f"{item['ms']:>8.1f} ms  {item['detail']}")
     calls = llm.log
+    print("LLM calls:")
+    for c in calls:
+        status = "OK " if c.ok else f"ERR {c.status or ''}".strip()
+        print(f"  {status:<8} {c.model:<22} {c.duration_ms / 1000:>6.1f} s  {(c.error or '')[:70]}")
     tokens = sum((c.tokens_in or 0) + (c.tokens_out or 0) for c in calls)
     print(f"LLM calls: {len(calls)} | tokens: {tokens} | total time: {seconds:.1f} s")
 

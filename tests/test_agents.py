@@ -48,11 +48,17 @@ def test_number_supported_allows_rounding_only():
 
 
 # ------------------------------------------------------------------ agents
-def test_orchestrator_routes_and_falls_back_to_reject_on_bad_json():
-    out = core.orchestrator({"question": "q"}, ScriptedLLM(['{"route": "sql", "reason": "sales"}']))
-    assert out["route"] == "sql"
-    out = core.orchestrator({"question": "q"}, ScriptedLLM(["not json"]))
+def test_orchestrator_is_deterministic_and_rejects_empty_or_huge_questions():
+    assert core.orchestrator({"question": "Top branch?"})["route"] == "sql"
+    assert core.orchestrator({"question": "   "})["route"] == "reject"
+    out = core.orchestrator({"question": "x" * (core.MAX_QUESTION_CHARS + 1)})
     assert out["route"] == "reject" and out["log"][0]["ok"] is False
+
+
+def test_sql_analyst_can_reject_non_data_question():
+    out = core.sql_analyst({"question": "Write a poem"},
+                           ScriptedLLM(['{"route": "reject", "reason": "not data"}']), allow_all)
+    assert out["route"] == "reject" and out["route_reason"] == "not data"
 
 
 def test_sql_analyst_uses_guard_and_reports_rejection():
@@ -108,8 +114,7 @@ def test_full_graph_retries_after_db_error_then_validates():
     from nexus.agents.graph import ask
 
     llm = ScriptedLLM([
-        '{"route": "sql", "reason": "sales question"}',
-        '{"sql": "SELECT bad FROM mart.fact_sales"}',
+        '{"route": "sql", "sql": "SELECT bad FROM mart.fact_sales"}',
         '{"sql": "SELECT SUM(revenue) AS total FROM mart.fact_sales"}',
         "Total revenue is 201,967,515.83 SAR [E1].",
     ])
@@ -124,6 +129,7 @@ def test_full_graph_retries_after_db_error_then_validates():
     state = ask("What is total revenue?", llm, allow_all, fake_db)
     assert state["validation"]["ok"] is True
     assert state["sql_attempts"] == 2 and len(calls) == 2
+    assert len(llm.prompts) == 3  # 2 SQL attempts + writer; routing costs no extra LLM call
     agents = [e["agent"] for e in state["log"]]
     assert agents == ["orchestrator", "sql_analyst", "executor", "sql_analyst",
                       "executor", "writer", "validator"]
@@ -133,9 +139,11 @@ def test_full_graph_stops_on_reject():
     pytest.importorskip("langgraph")
     from nexus.agents.graph import ask
 
-    state = ask("Write me a poem", ScriptedLLM(['{"route": "reject", "reason": "not data"}']),
-                allow_all, lambda sql: ([], []))
+    llm = ScriptedLLM(['{"route": "reject", "reason": "not data"}'])
+    state = ask("Write me a poem", llm, allow_all, lambda sql: ([], []))
     assert state["route"] == "reject" and "answer" not in state
+    assert len(llm.prompts) == 1
+    assert [e["agent"] for e in state["log"]] == ["orchestrator", "sql_analyst"]
 
 
 def test_real_sql_guard_blocks_llm_delete():

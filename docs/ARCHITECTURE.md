@@ -13,7 +13,8 @@ flowchart TB
     U --> LIVE[live: مطابقة SQL و DAX]
 
     subgraph Agents[وكلاء LangGraph - src/nexus/agents]
-        O[Orchestrator] -->|sql| A[SQL Analyst] --> G{SQL Guard}
+        O[Orchestrator - فحص سريع بدون LLM] --> A[SQL Analyst: يقرر ويكتب الاستعلام في استدعاء واحد] --> G{SQL Guard}
+        A -->|ليس سؤال بيانات| R[رفض]
         G -->|مقبول| X[Executor - قراءة فقط]
         G -->|مرفوض| A
         X -->|خطأ| A
@@ -32,7 +33,6 @@ flowchart TB
     LIVE --> PBI[Power BI Desktop عبر Power BI MCP]
     A -. LLM .-> GEM[Google Gemini]
     W -. LLM .-> GEM
-    O -. LLM .-> GEM
 ```
 
 ## الملفات
@@ -43,7 +43,7 @@ flowchart TB
 | `src/nexus/agents/core.py` | منطق الوكلاء الخمسة (مستقل عن LangGraph، سهل الاختبار) |
 | `src/nexus/agents/graph.py` | سير العمل في LangGraph، مع إعادة محاولة SQL حتى 3 مرات |
 | `src/nexus/sql_guard.py` | حارس SQL: يحلل الاستعلام إلى شجرة (sqlglot) ويسمح بـ SELECT واحد من `mart` فقط، ويمنع الدوال الخطرة، ويضيف LIMIT |
-| `src/nexus/llm.py` | طبقة النموذج اللغوي: إعادة المحاولة، والنماذج الاحتياطية، وسجل كل استدعاء |
+| `src/nexus/llm.py` | طبقة النموذج اللغوي: عند انشغال نموذج ينتقل فورًا للنموذج التالي، ولا ينتظر إلا إذا كانت كل النماذج مشغولة؛ مهلة لكل طلب (`NEXUS_LLM_TIMEOUT_S`، الافتراضي 25 ثانية)؛ وسجل كل استدعاء |
 | `src/nexus/detectors.py` | 7 محللين حتميين (SQL)، كل منهم يقارن العنصر بماضيه وبأقرانه |
 | `src/nexus/evaluation.py` | يقيس المحللين مقابل مفتاح الإجابة (`evaluation/ground_truth.json`) بعد التشغيل فقط |
 | `src/nexus/report.py` | التقرير التنفيذي العربي (HTML)، كل توصية مربوطة بنتيجة وكل نتيجة باستعلامها |

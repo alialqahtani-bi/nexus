@@ -47,25 +47,26 @@ def test_success_first_try():
     assert result.calls[0].tokens_in == 10
 
 
-def test_retries_503_then_succeeds_with_backoff():
-    llm, sleeps = make({"main": [503, 503, "ok"]})
+def test_busy_primary_moves_to_backup_without_waiting():
+    llm, sleeps = make({"main": [503], "backup": ["from backup"]})
+    result = llm.generate("hi")
+    assert result.model == "backup" and result.text == "from backup"
+    assert sleeps == [] and len(result.calls) == 2
+
+
+def test_waits_only_when_every_model_is_busy():
+    llm, sleeps = make({"main": [503, "ok"], "backup": [429]})
     result = llm.generate("hi")
     assert result.text == "ok" and result.model == "main"
-    assert sleeps == [2.0, 4.0]
+    assert sleeps == [2.0]
     assert [c.ok for c in result.calls] == [False, False, True]
 
 
-def test_falls_back_when_main_keeps_failing():
-    llm, _ = make({"main": [503, 503, 503], "backup": ["from backup"]})
+def test_404_model_is_not_tried_again():
+    llm, sleeps = make({"main": [404], "backup": [503, "ok"]})
     result = llm.generate("hi")
-    assert result.model == "backup" and result.text == "from backup"
-    assert len(result.calls) == 4
-
-
-def test_404_skips_model_without_retry():
-    llm, sleeps = make({"main": [404], "backup": ["ok"]})
-    result = llm.generate("hi")
-    assert result.model == "backup" and sleeps == []
+    assert result.model == "backup"
+    assert llm._client.seen == ["main", "backup", "backup"]
 
 
 def test_bad_key_stops_immediately():
@@ -76,10 +77,17 @@ def test_bad_key_stops_immediately():
 
 
 def test_all_models_fail():
-    llm, _ = make({"main": [503, 503, 503], "backup": [429, 429, 429]})
+    llm, sleeps = make({"main": [503, 503, 503], "backup": [429, 429, 429]})
     with pytest.raises(LLMError, match="all models failed"):
         llm.generate("hi")
-    assert len(llm.log) == 6
+    assert len(llm.log) == 6 and sleeps == [2.0, 4.0]
+
+
+def test_all_models_missing_stops_without_waiting():
+    llm, sleeps = make({"main": [404], "backup": [404]})
+    with pytest.raises(LLMError, match="all models failed"):
+        llm.generate("hi")
+    assert sleeps == [] and len(llm.log) == 2
 
 
 def test_from_env_reads_comma_separated_fallbacks(monkeypatch):
@@ -87,3 +95,16 @@ def test_from_env_reads_comma_separated_fallbacks(monkeypatch):
     monkeypatch.setenv("NEXUS_LLM_FALLBACK", "b1, b2,main,,b3")
     llm = LLM.from_env(client=FakeClient({}))
     assert llm.models == ["main", "b1", "b2", "b3"]
+
+
+def test_from_env_reads_timeout(monkeypatch):
+    monkeypatch.setenv("NEXUS_LLM_TIMEOUT_S", "15")
+    captured = {}
+
+    class Spy(LLM):
+        def __init__(self, models, **kw):
+            captured.update(kw)
+            super().__init__(models, **kw)
+
+    Spy.from_env(client=FakeClient({}))
+    assert captured["timeout_s"] == 15.0

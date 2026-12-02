@@ -1,10 +1,12 @@
 """NEXUS agent workflow built with LangGraph.
 
-    START -> orchestrator --reject--> END
+    START -> orchestrator --reject (empty/too long)--> END
                   |
-                 sql
                   v
-             sql_analyst -> executor --error, attempts left--> sql_analyst
+             sql_analyst --reject (not a data question)--> END
+                  |
+                  v
+             executor --error, attempts left--> sql_analyst
                                 |
                              success / no attempts left
                                 v
@@ -46,7 +48,9 @@ def build_graph(llm, guard: Callable, run_select: Callable):
     g.add_edge(START, "orchestrator")
     g.add_conditional_edges("orchestrator", lambda s: s.get("route", "reject"),
                             {"sql": "sql_analyst", "reject": END})
-    g.add_edge("sql_analyst", "executor")
+    g.add_conditional_edges("sql_analyst",
+                            lambda s: "reject" if s.get("route") == "reject" else "run",
+                            {"run": "executor", "reject": END})
 
     def after_executor(s):
         if s.get("sql_error") and s.get("sql_attempts", 0) < core.MAX_SQL_ATTEMPTS:
