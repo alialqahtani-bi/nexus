@@ -1,0 +1,72 @@
+[
+  {
+    "id": "T1",
+    "type": "sales_decline",
+    "branch": "B07",
+    "from": "2026-05-01",
+    "detail": "units down about 35%"
+  },
+  {
+    "id": "T2",
+    "type": "cost_spike",
+    "branch": "B05",
+    "expense": "Rent",
+    "from": "2026-06-01",
+    "detail": "rent up about 55%"
+  },
+  {
+    "id": "T3",
+    "type": "supplier_cost_increase",
+    "supplier": "SUP-03",
+    "from": "2026-03-01",
+    "detail": "unit cost up 22%, margin falls"
+  },
+  {
+    "id": "T4",
+    "type": "dead_stock",
+    "products": [
+      "P0291",
+      "P0292",
+      "P0293",
+      "P0294",
+      "P0295",
+      "P0296",
+      "P0297",
+      "P0298",
+      "P0299",
+      "P0300"
+    ],
+    "from": "2026-06-01",
+    "detail": "no sales but stock on hand"
+  },
+  {
+    "id": "T5",
+    "type": "stockout",
+    "branch": "B02",
+    "product": "P0007",
+    "months": [
+      "2026-08-01",
+      "2026-09-01"
+    ],
+    "detail": "best seller at zero stock"
+  },
+  {
+    "id": "T6",
+    "type": "price_anomaly",
+    "branch": "B03",
+    "product": "P0120",
+    "month": "2026-02-01",
+    "detail": "unit price 10x normal"
+  },
+  {
+    "id": "T7",
+    "type": "duplicate_rows",
+    "sale_ids_original": [
+      38169,
+      38114,
+      38197
+    ],
+    "month": "2026-09-01",
+    "detail": "3 sales lines duplicated"
+  }
+]
